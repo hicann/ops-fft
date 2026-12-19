@@ -1190,11 +1190,10 @@ do_remove() {
     local oldmod
     local ret
 
-    get_tmp_file tmp_filelist_path "filelist"
-    cp -f "$filelist_path" "$tmp_filelist_path"
-
-    if [ $? -ne 0 ]; then
+    get_tmp_file tmp_filelist_path "filelist" || return $?
+    if ! cp -f "$filelist_path" "$tmp_filelist_path"; then
         log "ERROR" "cp -f $filelist_path $tmp_filelist_path failed!"
+        rm -f -- "$tmp_filelist_path"
         return 1
     fi
 
