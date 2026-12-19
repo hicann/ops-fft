@@ -110,8 +110,8 @@ inline void FillMixFftTiling(OpsFft::FftAllMixTilingData &tilingData, int64_t ff
 }
 
 // 设备缓冲分配：守卫与 malloc 交错（issue #120）的失败自动释放语义由成员 unique_ptr
-// 构造顺序等价保持；四个索引/表缓冲的分配尺寸由调用方按各自口径计算（R2C 空表带
-// sizeof(float) 兜底——issue #88，C2R 按表实际大小，与各自原实现一致）
+// 构造顺序等价保持；四个索引/表缓冲的分配尺寸由调用方统一按
+// max(sizeof(float), 表大小×元素宽) 计算（issue #88/#309 口径，R2C/C2R 一致）
 inline aclError AllocMixFftDevBuffers(MixFftDevBuffers &dev, size_t inputSize, size_t outputSize,
                                       size_t dftLen, size_t twLen, size_t radixListSize,
                                       size_t inIdxAllocSize, size_t aTableAllocSize, size_t bTableAllocSize,
@@ -174,8 +174,8 @@ inline aclError CopyMixTableOrZero(void *dst, const std::vector<float> &table)
 }
 
 // H2D 上行：A/B 空表写 4 字节零值占位（issue #88 语义）；inIdxZeroFallback 为 true 时
-// 输入索引空表同样写零值占位，保证设备侧读到确定内容（此前误写为 dA，issue #85，
-// R2C 路径口径；C2R 原无该兜底，传 false 保持原行为）
+// 输入索引空表同样写零值占位，保证设备侧读到确定内容（此前误写为 dA，issue #85；
+// R2C/C2R 调用方现统一传 true——issue #309 评估结论，消除同族差异）
 inline aclError CopyMixFftHostToDevice(MixFftDevBuffers &dev, const float* x, size_t inputSize,
                                        const std::vector<float> &dftHost, const std::vector<float> &twHost,
                                        const std::vector<int32_t> &radixListHost,
