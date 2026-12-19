@@ -96,6 +96,12 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_loo
         loop_per_group_actual = 0;
         return;
     }
+    if (loop <= 0 || N1_loop < 0 || group_num < 0 || group_id < 0 || group_id >= group_num) {
+        loop_per_group = 0;
+        loop_per_group_remain = 0;
+        loop_per_group_actual = 0;
+        return;
+    }
     loop_per_group = (loop / N1_loop) / group_num;
     loop_per_group_remain = (loop / N1_loop) % group_num;
     loop_per_group_actual = loop_per_group;
