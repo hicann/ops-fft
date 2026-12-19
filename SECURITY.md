@@ -28,6 +28,13 @@
 | 类型 | 开源代码地址 | 文件名 | 公网IP地址/公网URL地址/域名/邮箱地址/压缩文件地址 | 用途说明 |
 | :---: | :---: | :--- | :--- | :--- |
 | 依赖 | 不涉及 | cmake/third_party/makeself-fetch.cmake | https://gitcode.com/cann-src-third-party/makeself/releases/download/release-2.5.0-patch1.0/makeself-release-2.5.0-patch1.tar.gz | 从gitcode下载makeself打包工具源码，作为编译期打包依赖（构建自解压 .run 安装包） |
+| 依赖 | 不涉及 | install_deps.sh | https://apt.kitware.com/keys/kitware-archive-latest.asc | Ubuntu 18.04 下安装 cmake 前下载 Kitware GPG 公钥，指纹校验通过后才写入 keyring |
+| 依赖 | 不涉及 | install_deps.sh | https://apt.kitware.com/ubuntu/ | Ubuntu 18.04 下添加 Kitware APT 源以安装 cmake/make |
+| 依赖 | 不涉及 | requirements.txt | https://download.pytorch.org/whl/cpu | requirements.txt 内置的 PyTorch CPU wheel 源（--extra-index-url），pip install -r 时使用 |
+| 依赖 | 不涉及 | scripts/ci/run_host_ut.sh、.gitcode/workflows/ut_action.yml | https://pypi.tuna.tsinghua.edu.cn/simple | Host 回归测试 pip 使用的清华镜像（PIP_INDEX_URL 可覆盖，ut workflow 环境显式使用） |
+| 依赖 | 不涉及 | scripts/ci/run_host_ut.sh | https://mirrors.aliyun.com/pytorch-wheels/cpu/ | Host 回归测试 PyTorch CPU wheel 的阿里云镜像（PYTORCH_WHEEL_MIRROR 可覆盖） |
+| 依赖 | 不涉及 | .pre-commit-config.yaml | https://gitcode.com/pre-commit/pre-commit-hooks | pre-commit 格式/静态检查钩子仓库源（trailing-whitespace、detect-private-key 等） |
+| 依赖 | 不涉及 | .pre-commit-config.yaml | https://gitcode.com/HiAgent/compliance | pre-commit OAT 合规检查钩子仓库源（oat-check） |
 
 ## 漏洞机制说明
 
