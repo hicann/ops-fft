@@ -257,6 +257,9 @@ __aicore__ __inline__ void load_matrix_zN_single(AscendC::LocalTensor<float> dst
                                                  int32_t R, int32_t C,
                                                  int32_t valid_row, int32_t valid_col, int64_t stride)
 {
+    if (valid_row <= 0 || valid_col <= 0) {
+        return;
+    }
     constexpr int32_t C0 = 32 / sizeof(float);
 
     if (stride < UINT16_STRIDE_LIMIT) {
@@ -275,7 +278,7 @@ __aicore__ __inline__ void load_matrix_zN_single(AscendC::LocalTensor<float> dst
     } else {
         for (int32_t i = 0; i < valid_row; i++) {
             AscendC::DataCopy(
-                dst[i * C0], src[i * stride],
+                dst[static_cast<int64_t>(i) * C0], src[static_cast<int64_t>(i) * stride],
                 AscendC::DataCopyParams(
                     (valid_col + C0_SIZE - 1) / C0_SIZE,   // nBurst
                     1,     // lenBurst
@@ -292,6 +295,9 @@ __aicore__ __inline__ void load_matrix_zN(AscendC::LocalTensor<float> dst, Ascen
                                           int32_t valid_row, int32_t valid_col, int64_t stride, int32_t batch_size = 1,
                                           int64_t matrix_stride = 1)
 {
+    if (valid_row <= 0 || valid_col <= 0 || batch_size <= 0) {
+        return;
+    }
     if (batch_size == 1) {
         load_matrix_zN_single(dst, src, R, C, valid_row, valid_col, stride);
     } else {
@@ -317,7 +323,7 @@ __aicore__ __inline__ void load_matrix_zN(AscendC::LocalTensor<float> dst, Ascen
         } else {
             for (int32_t b = 0; b < batch_size; b++) {
                 load_matrix_zN_single(dst[static_cast<int64_t>(b) * R * C],
-                                      src[b * matrix_stride], R, C,
+                                      src[static_cast<int64_t>(b) * matrix_stride], R, C,
                                       valid_row, valid_col, stride);
             }
         }
@@ -341,8 +347,8 @@ __aicore__ __inline__ void load_matrix_zZ_batch_rows(AscendC::LocalTensor<float>
         int32_t actual = (i == loop - 1 && remains > 0) ? remains : R0;
         for (int32_t j = 0; j < actual; j++) {
             AscendC::DataCopy(
-                dst[dstBatchOffset + i * R0 * C + j * C0],
-                src[srcBatchOffset + i * R0 * stride + j * stride],
+                dst[dstBatchOffset + static_cast<int64_t>(i) * R0 * C + static_cast<int64_t>(j) * C0],
+                src[srcBatchOffset + static_cast<int64_t>(i) * R0 * stride + static_cast<int64_t>(j) * stride],
                 AscendC::DataCopyParams(
                     (valid_col + C0_SIZE - 1) / C0_SIZE,   // nBurst
                     1,     // lenBurst
@@ -377,7 +383,8 @@ __aicore__ __inline__ void load_matrix_zZ_batched_fallback(AscendC::LocalTensor<
                     actual = remains;
                 }
                 AscendC::DataCopy(
-                    dst[dstBatchOffset + i * R0 * C], src[batchOffset + i * R0 * stride],
+                    dst[dstBatchOffset + static_cast<int64_t>(i) * R0 * C],
+                    src[batchOffset + static_cast<int64_t>(i) * R0 * stride],
                     AscendC::Nd2NzParams(
                         1, actual, valid_col, 0,      // ndNum/nValue/dValue/srcNdMatrixStride
                         stride, R0, 1, 0)             // srcDValue/dstNzC0Stride/dstNzNStride/dstNzMatrixStride
@@ -413,7 +420,7 @@ __aicore__ __inline__ void load_matrix_zZ_batched(AscendC::LocalTensor<float> ds
                 actual = remains;
             }
             AscendC::DataCopy(
-                dst[i * R0 * C], src[i * R0 * srcNStride],
+                dst[static_cast<int64_t>(i) * R0 * C], src[static_cast<int64_t>(i) * R0 * srcNStride],
                 AscendC::Nd2NzParams(
                     ndNum,            // ndNum
                     actual,             // nValue
@@ -435,6 +442,9 @@ __aicore__ __inline__ void load_matrix_zZ(AscendC::LocalTensor<float> dst, Ascen
                                           int32_t valid_row, int32_t valid_col, int64_t stride, int32_t batch_size = 1,
                                           int64_t matrix_stride = 1)
 {
+    if (valid_row <= 0 || valid_col <= 0 || batch_size <= 0) {
+        return;
+    }
     if (batch_size == 1) {
         constexpr int32_t R0 = 16;
         constexpr int32_t C0 = 32 / sizeof(float);
@@ -450,7 +460,8 @@ __aicore__ __inline__ void load_matrix_zZ(AscendC::LocalTensor<float> dst, Ascen
             int32_t idxR0 = i / R0;
             int32_t idxInR0 = i % R0;
             AscendC::DataCopy(
-                dst[idxR0 * R0 * C + idxInR0 * C0], src[i * stride],
+                dst[static_cast<int64_t>(idxR0) * R0 * C + static_cast<int64_t>(idxInR0) * C0],
+                src[static_cast<int64_t>(i) * stride],
                 AscendC::DataCopyParams(
                     (valid_col + C0_SIZE - 1) / C0_SIZE,   // nBurst
                     1,     // lenBurst
