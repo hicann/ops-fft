@@ -123,7 +123,7 @@ load_cann_env() {
         break
     done
     set -u
-    if [ -z "${ASCEND_HOME_PATH:-}" ]; then
+    if [ ! -d "${ASCEND_HOME_PATH:-}" ]; then
         for candidate in \
             /home/jenkins/Ascend/cann \
             /usr/local/Ascend/cann \
@@ -135,7 +135,7 @@ load_cann_env() {
             fi
         done
     fi
-    if [ -z "${ASCEND_HOME_PATH:-}" ]; then
+    if [ ! -d "${ASCEND_HOME_PATH:-}" ]; then
         echo "[ERROR] CANN toolkit not found in this image; need an image with" \
              "Ascend C toolchain (find_package(ASC)) on the NPU runner." >&2
         exit 1
