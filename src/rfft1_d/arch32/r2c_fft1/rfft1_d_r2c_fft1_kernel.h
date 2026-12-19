@@ -94,7 +94,11 @@ public:
         this->strideB = strideB;
         this->strideC = strideC;
     }
-    __aicore__ inline void Process(int offsetA, int offsetB, int offsetC, int realM, int realN, int realK) {
+    __aicore__ inline bool InitBlockTiling(
+        int realM, int realN, int realK, int &mBlocks, int &nBlocks, int &kBlocks) {
+        if (realM <= 0 || realN <= 1 || realK <= 0) {
+            return false;
+        }
         this->realM = realM;
         this->realN = realN;
         this->realK = realK;
@@ -108,12 +112,24 @@ public:
         baseK = min(blockK, 32);
         baseM = min(blockM, 128);
         baseM = min(baseM, min(32768 / baseN, 8192 / baseK));
+        if (baseM <= 0 || baseN <= 0 || baseK <= 0) {
+            return false;
+        }
 
         alignedK = max(baseK, 8);
 
-        int mBlocks = (blockM + baseM - 1) / baseM;
-        int nBlocks = (blockN + baseN - 1) / baseN;
-        int kBlocks = (blockK + baseK - 1) / baseK;
+        mBlocks = (blockM + baseM - 1) / baseM;
+        nBlocks = (blockN + baseN - 1) / baseN;
+        kBlocks = (blockK + baseK - 1) / baseK;
+        return true;
+    }
+    __aicore__ inline void Process(int offsetA, int offsetB, int offsetC, int realM, int realN, int realK) {
+        int mBlocks = 0;
+        int nBlocks = 0;
+        int kBlocks = 0;
+        if (!InitBlockTiling(realM, realN, realK, mBlocks, nBlocks, kBlocks)) {
+            return;
+        }
         static constexpr uint8_t padList[]{0, 0, 0, 0};
 
         int cnt = min(stepK, kBlocks);
@@ -298,6 +314,7 @@ public:
         inQueueSrc.FreeTensor(gatherLocal2);
     }
     __aicore__ inline void Process(int m, int n, int blockNum, int blockIdx) {
+        if (blockNum <= 0 || m <= 0 || n < 2) { return; }
         int averageNum = m / blockNum;
         int remainderNum = m % blockNum;
         int startIdx = (blockIdx * averageNum + min(blockIdx, remainderNum));
@@ -307,7 +324,7 @@ public:
             int calcM = min(startIdx + calcNum - i, TILE_LENGTH / n);
             LocalTensor<T> xLocal = inQueueSrc.AllocTensor<T>();
             int calcMCeil = (calcM + elementsPerBlock - 1) / elementsPerBlock * elementsPerBlock;
-            DataCopy(xLocal, xGlobal[i * n], calcMCeil * n);
+            DataCopy(xLocal, xGlobal[static_cast<int64_t>(i) * n], calcMCeil * n);
             inQueueSrc.EnQue(xLocal);
 
             xLocal = inQueueSrc.DeQue<T>();
@@ -344,7 +361,7 @@ public:
                 0,
                 0
             };
-            DataCopyPad(yGlobal[i * (n + 2)], yLocal, CopyOutParams);
+            DataCopyPad(yGlobal[static_cast<int64_t>(i) * (n + 2)], yLocal, CopyOutParams);
             outQueueDst.FreeTensor(yLocal);
             i += calcM;
         }
@@ -365,11 +382,11 @@ extern "C" __global__ __aicore__ void fft1_r2c(
     auto tiling_para_u = reinterpret_cast<__gm__ uint32_t *>(tiling_para_gm);
     int32_t N = static_cast<int32_t>(tiling_para_u[0]);
     int32_t batch = static_cast<int32_t>(tiling_para_u[1]);
-    if (N <= 0 || batch <= 0) {
+    int blockNum = GetBlockNum();
+    if (N < 2 || batch <= 0 || blockNum <= 0) {
         return;
     }
 
-    int blockNum = GetBlockNum();
     int blockIdx = GetBlockIdx();
 
     GlobalTensor<float> xGlobal, yGlobal, twiddleGlobal;
@@ -402,8 +419,12 @@ extern "C" __global__ __aicore__ void fft1_r2c(
             int remainderNum = batch % blockNum;
             int startIdx = (blockIdx * averageNum + min(blockIdx, remainderNum));
             int calcNum = (averageNum + (blockIdx < remainderNum));
+            if (calcNum <= 0) {
+                return;
+            }
 
-            opmm.SetMatrix(xGlobal[startIdx * N], twiddleGlobal, yGlobal[startIdx * (N + 2)], N, N * 2, N + 2);
+            opmm.SetMatrix(xGlobal[static_cast<int64_t>(startIdx) * N], twiddleGlobal,
+                           yGlobal[static_cast<int64_t>(startIdx) * (N + 2)], N, N * 2, N + 2);
             opmm.Process(0, 0, 0, calcNum, N + 1, N);
         }
     #endif
