@@ -89,31 +89,12 @@ upgrade_latest_manager() {
     fi
 }
 
-get_install_for_all_param() {
-    local _outvar="$1"
-    local _install_for_all="$2"
-    local _result=""
-
-    if [ "$_install_for_all" = "y" ]; then
-        _result="--install-for-all"
-    fi
-
-    eval "${_outvar}=\"${_result}\""
-}
-
-get_docker_root_param() {
-    local _outvar="$1"
-    local _docker_root="$2"
-    local _result=""
-
-    if [ "$_docker_root" != "" ]; then
-        _result="--docker-root \\\"$_docker_root\\\""
-    fi
-
-    eval "${_outvar}=\"${_result}\""
-}
-
 # 通知latest管理器
+# 参数经 set -- 构建后直调 manager.sh：version、docker_root、ext_params（含派生
+# 自 version.info 的串口参数）等上游入参一律按数据传递，不再拼进 eval 字符串
+# 二次解析执行（#846 已修复的 script_operator.inc 同型注入面；docker_root 含
+# 空格或引号等元字符时亦按单个参数原样抵达）。ext_params 为库内按空格组装的
+# 参数串，分词展开属预期契约。
 notify_latest_manager() {
     local var_path="$1"
     local package="$2"
@@ -123,7 +104,7 @@ notify_latest_manager() {
     local docker_root="$6"
     local ext_params="$7"
     local operation="$8"
-    local ret package_dir install_for_all_param docker_root_param
+    local ret package_dir
 
     if [ ! -f "$var_path/manager.sh" ]; then
         return 1
@@ -134,12 +115,18 @@ notify_latest_manager() {
     fi
 
     get_package_dir package_dir "$package"
-    get_install_for_all_param "install_for_all_param" "$install_for_all"
-    get_docker_root_param "docker_root_param" "$docker_root"
 
-    eval "\"$var_path/manager.sh\"" --version "\"$version\"" --version-dir "\"$version_dir\"" \
-        --package "\"$package\"" --package-dir "\"$package_dir\"" \
-        "$install_for_all_param" "$docker_root_param" "$ext_params" "$operation"
+    set -- --version "$version" --version-dir "$version_dir" \
+        --package "$package" --package-dir "$package_dir"
+    if [ "$install_for_all" = "y" ]; then
+        set -- "$@" "--install-for-all"
+    fi
+    if [ "$docker_root" != "" ]; then
+        set -- "$@" "--docker-root" "$docker_root"
+    fi
+    set -- "$@" $ext_params "$operation"
+
+    "$var_path/manager.sh" "$@"
     ret="$?" && [ $ret -ne 0 ] && return $ret
 
     return 0
@@ -293,17 +280,16 @@ multi_version_uninstall() {
         return 1
     fi
 
-    del_tmp_filelist="rm -f \"${tmp_filelist_path}\""
-
     version_uninstall "${install_type}" "${install_path}" "${filelist_path}" "${package}" "${feature_param}" \
         "${version_dir}" "${username}" "${docker_root}" "${custom_options}"
     if [ $? -ne 0 ]; then
-        eval "${del_tmp_filelist}"
+        # 临时路径直接 rm，不再经 eval 拼串执行（同 #846 修复模式）
+        rm -f "${tmp_filelist_path}"
         return 1
     fi
 
     # 删除临时文件tmp_filelist_path
-    eval "${del_tmp_filelist}"
+    rm -f "${tmp_filelist_path}"
 
     # 删除版本空目录
     is_dir_empty "${install_path}/${version_dir}"
