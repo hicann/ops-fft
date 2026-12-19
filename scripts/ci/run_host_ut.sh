@@ -89,31 +89,31 @@ if [ "${SKIP_INSTALL}" != ON ]; then
 fi
 env -u LD_LIBRARY_PATH TORCH_DEVICE_BACKEND_AUTOLOAD=0 "${PYTHON_BIN}" -c 'import pytest' >/dev/null
 
-# Ascend libraries in LD_LIBRARY_PATH can interfere with Host-only numpy/libffi.
+# Run both suites inside one timeout. A pytest assertion failure still leaves
+# the remaining time available for the independent packaging regressions.
+run_suites() {
+    local python_bin=$1 status=0 pytest_status=0 bash_status=0
+    shift
+    env -u LD_LIBRARY_PATH TORCH_DEVICE_BACKEND_AUTOLOAD=0 \
+        "${python_bin}" -m pytest -q tests/host tests/python --tb=short "$@" || pytest_status=$?
+    if [ "${pytest_status}" -ne 0 ]; then
+        echo "[ERROR] Host pytest failed with exit code ${pytest_status}" >&2
+        status=1
+    fi
+    bash tests/scripts/run_bash_tests.sh || bash_status=$?
+    if [ "${bash_status}" -ne 0 ]; then
+        echo "[ERROR] Bash regression failed with exit code ${bash_status}" >&2
+        status=1
+    fi
+    return "${status}"
+}
+export -f run_suites
+
 status=0
-set +e
-env -u LD_LIBRARY_PATH TORCH_DEVICE_BACKEND_AUTOLOAD=0 \
-    timeout --signal=TERM --kill-after=30s "${UT_TIMEOUT_SECONDS}s" \
-    "${PYTHON_BIN}" -m pytest -q tests/host tests/python --tb=short "${EXTRA_ARGS[@]}"
-pytest_status=$?
-set -e
-if [ "${pytest_status}" -eq 124 ] || [ "${pytest_status}" -eq 137 ]; then
-    echo "[ERROR] Host UT exceeded ${UT_TIMEOUT_SECONDS}s (including collection and execution)" >&2
-    status=1
-elif [ "${pytest_status}" -ne 0 ]; then
-    echo "[ERROR] Host pytest failed with exit code ${pytest_status}" >&2
-    status=1
-fi
-
-# Bash regressions (installer/packaging scripts) run in the same HostUT gate.
-set +e
 timeout --signal=TERM --kill-after=30s "${UT_TIMEOUT_SECONDS}s" \
-    bash tests/scripts/run_bash_tests.sh
-bash_status=$?
-set -e
-if [ "${bash_status}" -ne 0 ]; then
-    echo "[ERROR] Bash regression failed with exit code ${bash_status}" >&2
-    status=1
+    bash -c 'run_suites "$@"' host-ut "${PYTHON_BIN}" "${EXTRA_ARGS[@]}" || status=$?
+if [ "${status}" -eq 124 ] || [ "${status}" -eq 137 ]; then
+    echo "[ERROR] Host UT exceeded ${UT_TIMEOUT_SECONDS}s (including collection and execution)" >&2
+    exit 1
 fi
-
 exit "${status}"
