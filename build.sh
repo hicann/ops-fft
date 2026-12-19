@@ -21,7 +21,7 @@
 #   --run               编译后执行测试
 #   --pkg               编译并打包成 .run 文件
 #   --soc=SOC           指定目标 SoC 型号 (支持: Ascend950、Ascend910B、
-#                       Ascend910_93、Ascend910、Ascend310P，支持小写输入)
+#                       Ascend910_93，支持小写输入)
 #   -j[N]               编译线程数，默认为 8，例如: -j16
 #   --test-timeout=N    测试超时时间（秒），默认为 300
 #   --test=TEST_FILTER  按过滤条件只运行指定测试（逗号分隔，如 fft1_d）
@@ -58,9 +58,7 @@
 #   Ascend950   (dav-3510, 默认)
 #   Ascend910B  (dav-2201)
 #   Ascend910_93(dav-2201)
-#   Ascend910   (dav-2101)
-#   Ascend310P  (dav-2101)
-# 注: Ascend310B 可识别但当前版本暂不支持构建
+# 注: Ascend910、Ascend310P、Ascend310B 可识别但当前版本暂不支持构建
 ##############################################################################
 
 set -e
@@ -274,10 +272,8 @@ Supported SoC models:
   Ascend950     (dav-3510, default)
   Ascend910B    (dav-2201)
   Ascend910_93  (dav-2201)
-  Ascend910     (dav-2101)
-  Ascend310P    (dav-2101)
 
-Note: Ascend310B is recognized but not supported in the current version.
+Note: Ascend910, Ascend310P and Ascend310B are recognized but not supported for building.
       Other SoC models are not supported.
 
 Examples:
