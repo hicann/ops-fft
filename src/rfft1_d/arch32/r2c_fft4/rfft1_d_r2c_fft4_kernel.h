@@ -47,6 +47,8 @@
 #ifndef RFFT1_D_R2C_FFT4_KERNEL_H
 #define RFFT1_D_R2C_FFT4_KERNEL_H
 
+#include <stdint.h>
+
 #include "../rfft1_d_r2c_schedule_common.h"
 
 namespace Rfft1DR2CFft4Kernel {
@@ -270,6 +272,7 @@ __aicore__ inline void ComputeFft4Dft3(
     opmm.CopyInAReside(twiddleGlobalTmp, n3, n3);
     for (int i = startIdx; i < startIdx + calcNum; ) {
         int compBatch = min(startIdx + calcNum - i, 8192 / col);
+        compBatch = max(compBatch, 1);
         if (offset < batch - 1) {
             opmm.SetMatrix(workGlobalTmp[i * col], workGlobalTmp[i * col + N], workGlobalTmp[i * col],
                            workGlobalTmp[i * col + N], n3, n4, n4, col, col);
@@ -307,6 +310,7 @@ __aicore__ inline void ComputeFft4Dft4(
         for (int k = !idx ? startIdx % l2Step : 0; k < l2Step; ) {
             int compBatch = min(l2Step - k, calcNum - idx);
             compBatch = min(compBatch, 8192 / stepN / n4);
+            compBatch = max(compBatch, 1);
             if (offset < batch - 1) {
                 opmm.SetMatrix(workGlobalTmp[k * stepN * col + j * n4], workGlobalTmp[k * stepN * col + j * n4 + N],
                                workGlobal2Tmp[k * stepN + j * row], workGlobal2Tmp[k * stepN + j * row + N], n4, col,
@@ -454,6 +458,26 @@ __aicore__ inline void RunFft4_r2cCube(
     #endif
 }
 
+__aicore__ inline bool IsValidFft4Tiling(
+    int32_t N, int32_t batch, int32_t n1, int32_t n2, int32_t n3, int32_t n4, int blockNum)
+{
+    if (N <= 0 || batch <= 0 || blockNum <= 0) {
+        return false;
+    }
+    if (n1 <= 0 || n2 <= 0) {
+        return false;
+    }
+    if (n3 <= 0 || n4 <= 0) {
+        return false;
+    }
+    int64_t row64 = static_cast<int64_t>(n1) * n2;
+    int64_t col64 = static_cast<int64_t>(n3) * n4;
+    if (row64 > INT32_MAX || col64 > INT32_MAX) {
+        return false;
+    }
+    return row64 * col64 == static_cast<int64_t>(N);
+}
+
 extern "C" __global__ __aicore__ void fft4_r2c(
     __gm__ uint8_t * __restrict__ X_gm,
     __gm__ uint8_t * __restrict__ Y_gm,
@@ -471,11 +495,10 @@ extern "C" __global__ __aicore__ void fft4_r2c(
     int32_t n2 = tiling.n2;
     int32_t n3 = tiling.n3;
     int32_t n4 = tiling.n4;
-    if (N <= 0 || batch <= 0) {
+    int blockNum = GetBlockNum();
+    if (!IsValidFft4Tiling(N, batch, n1, n2, n3, n4, blockNum)) {
         return;
     }
-
-    int blockNum = GetBlockNum();
     int blockIdx = GetBlockIdx();
 
     GlobalTensor<float> xGlobal, yGlobal, workGlobal, workGlobal2, workGlobal3, twiddleGlobal, unpackTwiddleGlobal,
