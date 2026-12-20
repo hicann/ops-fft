@@ -14,6 +14,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "src/rfft1_d/arch32/r2c_fft4/rfft1_d_r2c_fft4.cpp"
 
@@ -88,7 +90,7 @@ int main() {
 def test_r2c_fft4_null_and_exception_boundaries(tmp_path):
     compiler = shutil.which("g++")
     if compiler is None:
-        return
+        pytest.skip("g++ required for r2c fft4 entry guard test")
     text = SOURCE.read_text(encoding="utf-8")
     entry = text[text.index("static aclError ValidateFft4Entry"):]
     tu = tmp_path / "fft4_entry.cpp"
