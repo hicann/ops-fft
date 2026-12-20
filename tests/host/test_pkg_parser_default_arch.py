@@ -72,3 +72,17 @@ def test_missing_both_keeps_placeholder_target_env(tmp_path):
         "", {}, "9.0.0", "cann", "20260101"
     )
     assert env["TARGET_ENV"] == "$(TARGET_ENV)"
+
+
+def test_read_version_info_rejects_misidentified_fields(tmp_path):
+    import pytest
+
+    info = tmp_path / "version.info"
+    attrs = {"install_script": "script/install.sh"}
+    for data in ("version_dir=cann\nVersion=9.0.0", "Version=9.0.0\ntimestamp=123",
+                 "Version=9.0.0=extra\nversion_dir=cann"):
+        info.write_text(data, encoding="utf-8")
+        with pytest.raises(PKG_PARSER.VersionFormatNotMatch):
+            PKG_PARSER.read_version_info(str(tmp_path), attrs)
+    info.write_text("Version=9.0.0\nversion_dir=cann", encoding="utf-8")
+    assert PKG_PARSER.read_version_info(str(tmp_path), attrs) == ("9.0.0", "cann")

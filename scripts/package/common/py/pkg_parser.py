@@ -1091,11 +1091,9 @@ def read_version_info(delivery_dir: str, package_attr: PackageAttr) -> Tuple[str
     with open(version_path, 'r') as file:
         line1 = file.readline().strip()
         line2 = file.readline().strip()
-    try:
-        version = line1.split("=")[1]
-        version_dir = line2.split("=")[1]
-    except IndexError:
-        # 缺少等号的行同样按格式非法处理，避免 IndexError 裸穿透（issue #365）
+    version_key, _, version = line1.partition("=")
+    dir_key, separator, version_dir = line2.partition("=")
+    if version_key != "Version" or dir_key != "version_dir" or not separator:
         raise VersionFormatNotMatch()
     m = re.match(r'[.a-zA-Z0-9]+$', version) or re.match(r'[-a-zA-Z.0-9]+$', version)
     if not m:
