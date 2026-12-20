@@ -61,10 +61,17 @@ def get_compress_cmd(delivery_dir: str,
     suffix = xml_config.package_attr.get('suffix')
     if suffix == "run":
         package_name = PackageName(xml_config.package_attr, pkg_args, xml_config.version)
+        source = pkg_args.pkg_output_dir
+        tool_dir = pkg_args.makeself_dir
+        if pkg_args.independent_pkg:
+            # exec_pack_cmd changes directory before invoking makeself.
+            source = os.path.abspath(source)
+            if tool_dir:
+                tool_dir = os.path.abspath(tool_dir)
         factory = create_makeself_pkg_params_factory(
-            pkg_args.pkg_output_dir, package_name.getvalue(), get_comments(package_name)
+            source, package_name.getvalue(), get_comments(package_name)
         )
-        params = factory(pkg_args.makeself_dir, xml_config.package_attr, pkg_args.independent_pkg)
+        params = factory(tool_dir, xml_config.package_attr, pkg_args.independent_pkg)
         pack_cmd, err_msg = create_run_package_command(params)
         if err_msg:
             CommLog.cilog_error(err_msg)

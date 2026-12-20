@@ -43,6 +43,25 @@ CASES = [
 ]
 
 
+def test_independent_package_resolves_paths_before_chdir(tmp_path, monkeypatch):
+    import shlex
+    from types import SimpleNamespace
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    (tmp_path / "build").mkdir()
+    monkeypatch.setattr(sys, "argv", ["package.py", "--independent_pkg",
+                                    "--pkg-output-dir=release dir", "--makeself_dir=tools"])
+    args = PACKAGE.args_parse()
+    config = SimpleNamespace(package_attr=CURRENT_INFO, version="9.0.0")
+    commands = []
+    monkeypatch.setattr(PACKAGE, "exec_pack_cmd", lambda cwd, cmd, name: commands.append(shlex.split(cmd)))
+    PACKAGE.get_compress_cmd(args.pkg_output_dir, args, config)
+    assert str(tmp_path / "release dir") in commands[0]
+    assert str(tmp_path / "tools" / "makeself.sh") in commands[0]
+    assert str(tmp_path / "tools" / "makeself-header.sh") in commands[0]
+
+
 @pytest.mark.parametrize("additional,style,expected", CASES)
 def test_cli_package_style_and_existing_controls(additional, style, expected, monkeypatch):
     assert CURRENT_INFO["product_name"] == "cann"
