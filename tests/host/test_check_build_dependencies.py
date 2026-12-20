@@ -31,6 +31,14 @@ def _run_check(sdk_root: Path, *deps: str) -> subprocess.CompletedProcess:
     )
 
 
+def test_matched_alternative_does_not_hide_invalid_requirement(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "9.0")
+    for requirement in ("9.0,>=invalid", ">=8.0,<10.0,>=invalid"):
+        result = _run_check(tmp_path, "runtime", requirement)
+        assert result.returncode != 0
+        assert "Check build dependency error!" in result.stderr
+
+
 def test_multiple_lower_bounds_remain_conjunctive(tmp_path):
     _write_pkg_version(tmp_path, "runtime", "9.0")
     for requirement in (">=9.0,>=9.0.1", ">=9.0.1,>=9.0"):

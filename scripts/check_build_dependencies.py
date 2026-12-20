@@ -145,6 +145,7 @@ def check_build_dep(version: str, dep_info: str) -> bool:
 
     # As in check_version_required.awk, exact versions are alternatives.
     # Keep a pending lower bound until its upper bound, combining consecutive lower bounds.
+    matched_alternative = False
     lower_matches = None
     for item in dep_info.split(","):
         dep = item.strip()
@@ -153,11 +154,11 @@ def check_build_dep(version: str, dep_info: str) -> bool:
             lower_matches = matched if lower_matches is None else lower_matches and matched
         elif dep.startswith("<"):
             if matched and lower_matches is not False:
-                return True
+                matched_alternative = True
             lower_matches = None
         elif matched:
-            return True
-    return bool(lower_matches)
+            matched_alternative = True
+    return matched_alternative or bool(lower_matches)
 
 
 def check_build_deps(recv: Receiver, ascend_install_path: str, deps: list):
