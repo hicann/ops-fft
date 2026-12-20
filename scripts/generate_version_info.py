@@ -21,6 +21,21 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterable, Iterator
 
 
+def _parse_tag_timestamp(tag_info: str) -> str:
+    """从 tagInfo 中提取并校验真实存在的构建时间戳。"""
+    tag_parts = tag_info.split("_")
+    if len(tag_parts) < 3:
+        return ""
+    candidate = "_".join(tag_parts[-3:-1])
+    if not re.fullmatch(r"[0-9]{8}_[0-9]{6}(?:[0-9]{3})?", candidate):
+        return ""
+    try:
+        datetime.strptime(candidate[:15], "%Y%m%d_%H%M%S")
+    except ValueError:
+        return ""
+    return candidate
+
+
 def gen_version_info_content(version: str, deps: Iterable[str]) -> Iterator[str]:
     """生成version.info文件内容。"""
     yield f"Version={version}"
@@ -30,13 +45,7 @@ def gen_version_info_content(version: str, deps: Iterable[str]) -> Iterator[str]
         dep_info = next(deps_iter)
         yield f'required_package_{dep_pkg}_version="{dep_info}"'
     tag_info = os.environ.get("tagInfo")
-    timestamp = ""
-    if tag_info:
-        tag_parts = tag_info.split("_")
-        if len(tag_parts) >= 3:
-            candidate = "_".join(tag_parts[-3:-1])
-            if re.fullmatch(r"[0-9]{8}_[0-9]{6}(?:[0-9]{3})?", candidate):
-                timestamp = candidate
+    timestamp = _parse_tag_timestamp(tag_info) if tag_info else ""
     if not timestamp:
         timestamp = datetime.now(timezone(timedelta(hours=8))).strftime(
             "%Y%m%d_%H%M%S%f"
