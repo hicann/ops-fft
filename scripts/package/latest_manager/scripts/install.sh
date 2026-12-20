@@ -47,8 +47,8 @@ if [ "$INSTALL_PATH" = "" ]; then
     exit 1
 fi
 
-if ! sh "$CURPATH/install_common_parser.sh" --package="latest_manager" --install --username="$USERNAME" --usergroup="$USERGROUP" \
-    --simple-install "full" "$INSTALL_PATH" "$CURPATH/filelist.csv" "all"; then
+if ! sh "$CURPATH/install_common_parser.sh" --package="latest_manager" --install --username="$USERNAME" \
+    --usergroup="$USERGROUP" --simple-install "full" "$INSTALL_PATH" "$CURPATH/filelist.csv" "all"; then
     comm_log "ERROR" "install failed!"
     exit 1
 fi

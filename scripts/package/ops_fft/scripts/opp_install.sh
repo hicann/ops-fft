@@ -138,7 +138,8 @@ get_installed_info() {
   if [ -f "${INSTALL_INFO_FILE}" ]; then
     # issue #428：awk 按 $1 精确匹配键并取首个 = 之后的完整值，替代 grep 子串匹配
     # （误命中键名互为子串的其他键）与 awk -F= '{print $2}'（截断含 = 的值）
-    res=$(awk -F= -v k="${key}" '$1 == k { print substr($0, index($0, "=") + 1); exit }' "${INSTALL_INFO_FILE}" 2>/dev/null)
+    res=$(awk -F= -v k="${key}" '$1 == k { print substr($0, index($0, "=") + 1); exit }' \
+        "${INSTALL_INFO_FILE}" 2>/dev/null)
   fi
   echo "${res}"
 }
@@ -180,7 +181,8 @@ update_install_infos() {
   local path="$4"
   local version
   get_package_version "version" "$VERSION_INFO_FILE"
-  comm_create_file "${INSTALL_INFO_FILE}" "${INSTALL_INFO_PERM}" "${TARGET_USERNAME}:${TARGET_USERGROUP}" "${IS_FOR_ALL}" || return 1
+  comm_create_file "${INSTALL_INFO_FILE}" "${INSTALL_INFO_PERM}" "${TARGET_USERNAME}:${TARGET_USERGROUP}" \
+    "${IS_FOR_ALL}" || return 1
 
   update_install_info "${KEY_INSTALLED_UNAME}" "${uname}" || return 1
   update_install_info "${KEY_INSTALLED_UGROUP}" "${ugroup}" || return 1
@@ -226,7 +228,8 @@ setenv() {
 
 install_opp() {
   logandprint "[INFO]: Begin install opp module."
-  comm_create_dir "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}" "${CREATE_DIR_PERM}" "${TARGET_USERNAME}:${TARGET_USERGROUP}" "${IS_FOR_ALL}"
+  comm_create_dir "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}" "${CREATE_DIR_PERM}" \
+    "${TARGET_USERNAME}:${TARGET_USERGROUP}" "${IS_FOR_ALL}"
 
   setenv
 

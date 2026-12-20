@@ -36,8 +36,8 @@ do
     esac
 done
 
-if ! sh "$CURPATH/install_common_parser.sh" --package="latest_manager" --uninstall --username="$USERNAME" --usergroup="$USERGROUP" \
-    --simple-uninstall "full" "$VARPATH" "$CURPATH/filelist.csv" "all"; then
+if ! sh "$CURPATH/install_common_parser.sh" --package="latest_manager" --uninstall --username="$USERNAME" \
+    --usergroup="$USERGROUP" --simple-uninstall "full" "$VARPATH" "$CURPATH/filelist.csv" "all"; then
     comm_log "ERROR" "uninstall failed!"
     exit 1
 fi
