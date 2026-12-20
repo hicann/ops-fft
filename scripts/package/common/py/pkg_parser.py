@@ -598,7 +598,10 @@ def config_hash(parsed_result: FileInfoParsedResult, env: ParseEnv):
     file_info = parsed_result.file_info
     # 如果配置了configurable，需要计算文件的hash值
     if file_info and file_info['configurable'] == 'TRUE':
-        src_target = get_dst_target(file_info, env)
+        target_name = file_info.get('rename') or os.path.basename(file_info['value'])
+        src_target = os.path.join(get_dst_prefix(file_info, env), target_name)
+        if file_info.get('optional') == 'true' and not os.path.exists(src_target):
+            return parsed_result
         hash_value = make_hash(src_target)
         file_info['hash'] = hash_value
     return parsed_result

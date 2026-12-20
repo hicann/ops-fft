@@ -69,6 +69,20 @@ def test_default_arch_derives_target_env_when_os_arch_empty(tmp_path):
     assert parsed.packer_config.fill_is_common_path.keywords["target_env"] == "x86_64-linux"
 
 
+def test_config_hash_tracks_the_delivered_file(tmp_path):
+    import hashlib
+
+    env = PKG_PARSER.ParseEnv({}, None, str(tmp_path), str(tmp_path))
+    info = {"value": "raw.ini", "rename": "fft.ini", "dst_path": "", "configurable": "TRUE"}
+    (tmp_path / "raw.ini").write_bytes(b"old")
+    (tmp_path / "fft.ini").write_bytes(b"installed")
+    result = PKG_PARSER.FileInfoParsedResult(info, [], [], [])
+    assert PKG_PARSER.config_hash(result, env).file_info["hash"] == hashlib.sha256(b"installed").hexdigest()
+    optional = dict(info, optional="true", rename="missing.ini")
+    optional.pop("hash")
+    assert "hash" not in PKG_PARSER.config_hash(result._replace(file_info=optional), env).file_info
+
+
 def test_explicit_os_arch_overrides_default_arch(tmp_path):
     pkg_attr = {"default_arch": "x86_64"}
     env = PKG_PARSER.parse_env_dict(
