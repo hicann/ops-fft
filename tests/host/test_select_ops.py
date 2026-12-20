@@ -89,3 +89,16 @@ def test_first_operator_is_selected_with_or_without_bom(tmp_path, encoding):
 )
 def test_equivalent_shared_paths_keep_full_smoke(tmp_path, paths):
     assert run_selector(tmp_path, paths) == ["reason=all", "ops=fft1_d,irfft1_d"]
+
+
+@pytest.mark.parametrize("content", ["", " \t\n", "\u3000"])
+def test_bom_without_a_changed_path_is_not_a_documentation_change(tmp_path, content):
+    changes = tmp_path / "changes.txt"
+    changes.write_text(content, encoding="utf-8-sig")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(changes), "--root", str(tmp_path)],
+        capture_output=True, text=True, check=False, timeout=30,
+    )
+    assert result.returncode == 2
+    assert "PR changed-file list is empty" in result.stderr
+    assert "reason=none" not in result.stdout
