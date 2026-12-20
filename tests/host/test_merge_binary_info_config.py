@@ -52,3 +52,17 @@ def test_same_key_across_files_is_valid(tmp_path):
     result = _merge(base, update, output)
     assert result.returncode == 0, result.stderr
     assert json.loads(output.read_text(encoding="utf-8")) == {"FFT": {"binaryList": [1, 2], "version": 2}}
+
+
+@pytest.mark.parametrize("which", ["base", "update"])
+@pytest.mark.parametrize("raw", ["[]", '""', "null"])
+def test_invalid_root_preserves_previous_index(tmp_path, which, raw):
+    base, update, output = tmp_path / "base", tmp_path / "update", tmp_path / "merged"
+    base.write_text("{}", encoding="utf-8")
+    update.write_text("{}", encoding="utf-8")
+    (tmp_path / which).write_text(raw, encoding="utf-8")
+    output.write_text("previous", encoding="utf-8")
+    result = _merge(base, update, output)
+    assert result.returncode != 0
+    assert "expected a JSON object" in result.stderr and str(tmp_path / which) in result.stderr
+    assert output.read_text(encoding="utf-8") == "previous"

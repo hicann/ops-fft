@@ -32,7 +32,10 @@ def load_json_file(json_file: str):
     """加载json文件。"""
     with open(json_file, encoding='utf-8') as file:
         try:
-            return json.load(file, object_pairs_hook=_unique_fields)
+            content = json.load(file, object_pairs_hook=_unique_fields)
+            if not isinstance(content, dict):
+                raise ValueError("expected a JSON object at the root")
+            return content
         except ValueError as error:
             raise ValueError(f'{json_file}: {error}') from error
 
