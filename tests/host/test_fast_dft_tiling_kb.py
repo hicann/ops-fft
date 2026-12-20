@@ -15,6 +15,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 FAST_H = ROOT / "src" / "rfft1_d" / "arch35" / "fast_dft" / "rfft1_d_fast.h"
 FAST_CPP = (
@@ -120,7 +122,7 @@ def test_prepare_tiling_kb_compiled(tmp_path):
     """Compile rfft1_d_fast.h on host stubs when g++ is available."""
     compiler = shutil.which("g++")
     if compiler is None:
-        return
+        pytest.skip("g++ required for compiled PrepareTiling Kb check")
     inc = tmp_path / "stubs"
     (inc / "kernel_tiling").mkdir(parents=True)
     (inc / "lib" / "matrix" / "matmul").mkdir(parents=True)
