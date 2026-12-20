@@ -311,6 +311,10 @@ def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
     except (ValueError, TypeError) as ex:
         raise IllegalVersionDir(f"无效的版本号格式: {version}") from ex
 
+    # Each of these fields has two decimal places in VERSION_NUM.
+    if not (0 <= minor < 100 and 0 <= patch < 100):
+        raise IllegalVersionDir(f"Cannot encode minor or patch in VERSION_NUM: {version}")
+
     yield f'{package_name}_VERSION_STR', f'"{version}"'
     yield f'{package_name}_MAJOR', str(major)
     yield f'{package_name}_MINOR', str(minor)

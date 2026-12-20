@@ -47,6 +47,16 @@ def test_os_arch_rejects_whitespace(value):
         parse_os_arch(value)
 
 
+@pytest.mark.parametrize("version", ["9.0.100", "9.100.0", "9.1.101-rc.1"])
+def test_version_header_rejects_overlapping_numeric_fields(version):
+    from common.py.pkg_parser import IllegalVersionDir, render_semver
+
+    with pytest.raises(IllegalVersionDir, match="VERSION_NUM"):
+        dict(render_semver("FFT", version))
+    fields = dict(render_semver("FFT", "9.99.99"))
+    assert fields["FFT_MINOR"] == fields["FFT_PATCH"] == "99"
+
+
 @pytest.mark.parametrize("empty_file", [True, False])
 def test_size_check_handles_missing_csv_content(tmp_path, monkeypatch, empty_file):
     monkeypatch.setattr(PACKAGE, "CONFIG_SCRIPT_PATH", str(tmp_path))
