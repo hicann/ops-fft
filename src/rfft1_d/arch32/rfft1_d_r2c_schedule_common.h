@@ -153,7 +153,7 @@ __aicore__ inline Fft3StageContext InitializeFft3Stages(
 template<bool Distributed>
 __aicore__ inline void WarmupFft3Stages(Fft3StageContext &ctx) {
     int blockN = ctx.blockN, blockNum = ctx.blockNum;
-    if (blockN == 0 || blockNum == 0 || ctx.warmupIter + 2 == 0) return;
+    if (blockN <= 0 || blockNum <= 0 || ctx.warmupIter <= 0) return;
     for (int i = 0; i < blockN * ctx.warmupIter; i += blockN) {
         int o = i / blockN % (ctx.warmupIter + 2) * blockN;
         int calcN = min(blockN, ctx.batch / 2 - i);
@@ -182,7 +182,7 @@ struct Fft3KernelContext {
         : tiling(tilingGm)
     {
         int32_t N = tiling.N;
-        if (N == 0) return;
+        if (N <= 0) return;
         blockN = 2621440 / N;
         blockNum = GetBlockNum();
         blockIdx = GetBlockIdx();
@@ -231,15 +231,33 @@ struct Fft3CubeState {
 };
 #endif
 
+__aicore__ inline bool IsValidFft3Tiling(const Fft3KernelContext &ctx)
+{
+    if (ctx.tiling.N <= 0 || ctx.tiling.batch <= 0 || ctx.blockN <= 0) {
+        return false;
+    }
+    if (ctx.blockNum <= 0 || ctx.tiling.n1 <= 0 || ctx.tiling.n2 <= 0) {
+        return false;
+    }
+    if (ctx.tiling.n3 <= 0) {
+        return false;
+    }
+    int64_t n12 = static_cast<int64_t>(ctx.tiling.n1) * ctx.tiling.n2;
+    if (n12 > INT32_MAX) {
+        return false;
+    }
+    return n12 * ctx.tiling.n3 == static_cast<int64_t>(ctx.tiling.N);
+}
+
 template<typename Dispatch>
 __aicore__ inline void RunFft3Kernel(
     __gm__ uint8_t *x, __gm__ uint8_t *y, __gm__ uint8_t *work, __gm__ uint8_t *twiddle,
     __gm__ uint8_t *gather, __gm__ uint8_t *tilingGm, TPipe &pipe)
 {
     Fft3KernelContext ctx(x, y, work, twiddle, gather, tilingGm);
-    // tiling 经 KernelTiling 按 uint32 解读，N/batch 非法（负值/0）时静默返回，
-    // 防止派生量 blockN、halfBatchCeil 等出现负值循环边界（issue #219）。
-    if (ctx.tiling.N <= 0 || ctx.tiling.batch <= 0 || ctx.blockN == 0) return;
+    // tiling 经 KernelTiling 按 uint32 解读，N/batch/因子/blockNum 非法时静默返回，
+    // 防止派生量 blockN、halfBatchCeil 与后续阶段除零或越界（issue #219）。
+    if (!IsValidFft3Tiling(ctx)) return;
     ctx.InitSchedule();
     Dispatch::Run(ctx, pipe);
 }
@@ -274,14 +292,15 @@ struct Dft2Layout4 {
     int offset, batch, N, n1, row, col;
 
     __aicore__ inline void SetMatrix(CMatmulCustom<float> &opmm, int i, int j, int n2, int stepN) {
+        int64_t inputOffset =
+            static_cast<int64_t>(i) * n2 * stepN + static_cast<int64_t>(j) * row * stepN;
+        int64_t outputOffset = static_cast<int64_t>(i) * col + static_cast<int64_t>(j) * stepN;
         if (offset < batch - 1) {
-            opmm.SetMatrix(input[i * n2 * stepN + j * row * stepN],
-                input[i * n2 * stepN + j * row * stepN + N], output[i * col + j * stepN],
-                output[i * col + j * stepN + N], n2, stepN, n1 * col, row * stepN, stepN);
+            opmm.SetMatrix(input[inputOffset], input[inputOffset + N], output[outputOffset],
+                output[outputOffset + N], n2, stepN, n1 * col, row * stepN, stepN);
         } else {
-            opmm.SetMatrix(input[i * n2 * stepN + j * row * stepN],
-                input[i * n2 * stepN + j * row * stepN + N], output[i * col + j * stepN],
-                tailOutput[i * col + j * stepN], n2, stepN, n1 * col, row * stepN, stepN);
+            opmm.SetMatrix(input[inputOffset], input[inputOffset + N], output[outputOffset],
+                tailOutput[outputOffset], n2, stepN, n1 * col, row * stepN, stepN);
         }
     }
 };
@@ -308,9 +327,13 @@ __aicore__ inline void ProcessDft2Tiles(CMatmulCustom<float> &opmm, GlobalTensor
 {
     int n1 = schedule.n1, n2 = schedule.n2, l2Step = schedule.l2Step;
     int stepN = schedule.stepN, blockNum = schedule.blockNum, blockIdx = schedule.blockIdx;
-    if (blockNum == 0 || l2Step == 0 || n2 == 0 || stepN == 0) return;
-    int averageNum = l2Step * n1 / blockNum;
-    int remainderNum = l2Step * n1 % blockNum;
+    if (blockNum <= 0 || l2Step <= 0 || n1 <= 0) return;
+    if (n2 <= 0 || stepN <= 0 || blockIdx < 0) return;
+    int64_t totalTiles64 = static_cast<int64_t>(l2Step) * n1;
+    if (totalTiles64 > INT32_MAX) return;
+    int totalTiles = static_cast<int>(totalTiles64);
+    int averageNum = totalTiles / blockNum;
+    int remainderNum = totalTiles % blockNum;
     int startIdx = blockIdx * averageNum + min(blockIdx, remainderNum);
     int calcNum = averageNum + (blockIdx < remainderNum);
     int idx = 0;
@@ -319,7 +342,7 @@ __aicore__ inline void ProcessDft2Tiles(CMatmulCustom<float> &opmm, GlobalTensor
             opmm.CopyInAReside(twiddle[static_cast<uint64_t>(i) * static_cast<uint64_t>(n2)
                 * static_cast<uint64_t>(n2) * 3ULL], n2, n2);
         } else {
-            opmm.CopyInAReside(twiddle[i * n2 * n2 * 3], n2, n2);
+            opmm.CopyInAReside(twiddle[static_cast<int64_t>(i) * n2 * n2 * 3], n2, n2);
         }
         for (int j = !idx ? startIdx % l2Step : 0; j < l2Step; ) {
             int compBatch = min(l2Step - j, calcNum - idx);
