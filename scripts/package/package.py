@@ -671,7 +671,7 @@ def args_parse():
                         default='', help="This parameter define the package's name not contain the element")
     parser.add_argument('-v', '--pkg_version', metavar='pkg_version', required=False, dest='pkg_version', nargs='?',
                         const='',
-                        default='', help="This parameter define the version for package.")
+                        default='', help="Unsupported. Set the package version in version.info instead.")
     parser.add_argument('-e', '--ext_name', metavar='ext_name', required=False, dest='ext_name', nargs='?', const='',
                         default='', help="This parameter define the package's ext_name")
     parser.add_argument('--package_suffix', nargs='?', const='none',
