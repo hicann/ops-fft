@@ -102,3 +102,20 @@ def test_directory_check_uses_xml_or_cli(tmp_path, monkeypatch, xml_check, cli_c
     else:
         parsed = PACKAGE.parse_xml_config(str(config), str(tmp_path), options, args)
         assert parsed.dir_install_list[0]["value"] == "data*"
+
+
+def test_size_check_fails_when_subdirectory_cannot_be_scanned(tmp_path, monkeypatch):
+    import os
+
+    nested = tmp_path / "lib" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "large").write_bytes(b"x" * 1025)
+    scan = os.scandir
+
+    def deny_nested(path):
+        if Path(path) == nested:
+            raise PermissionError("cannot scan nested")
+        return scan(path)
+
+    monkeypatch.setattr(os, "scandir", deny_nested)
+    assert not PACKAGE.checksum_value(["fft", "lib", "", "", "1", "soc", "product"], str(tmp_path))

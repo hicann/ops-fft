@@ -393,7 +393,14 @@ def checksum_value(limit_value, release_dir):
     size = 0
     if os.path.isfile(path) and not os.path.islink(path):
         size = os.path.getsize(path)
-    for root, _, files in os.walk(path):
+
+    def report_walk_error(error):
+        nonlocal complete
+        complete = False
+        CommLog.cilog_error("Cannot measure %s: %s", path, error)
+
+    complete = True
+    for root, _, files in os.walk(path, onerror=report_walk_error) if os.path.isdir(path) else ():
         for f in files:
             filepath = os.path.join(root, f)
             if os.path.islink(filepath):
@@ -401,6 +408,8 @@ def checksum_value(limit_value, release_dir):
             if not os.path.exists(filepath):
                 continue
             size += os.path.getsize(filepath)
+    if not complete:
+        return False
     if size > max_value * 1024:
         CommLog.cilog_error(f"\n{path} size {size} bytes exceeds maximum {max_value * 1024} bytes")
         return False
