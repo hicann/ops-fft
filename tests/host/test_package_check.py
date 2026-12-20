@@ -50,6 +50,19 @@ def test_version_header_uses_valid_macro_name(filename, guard):
     assert lines[-2] == f"#endif /* {guard} */"
 
 
+def test_repack_without_options_drops_previous_installer_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    (tmp_path / "build").mkdir()
+    settings = tmp_path / "build/config.inc"
+    PACKAGE.generate_config_inc({})
+    assert not settings.exists()
+    PACKAGE.generate_config_inc({"parallel": True, "use_move": True})
+    assert "USE_MOVE=true" in settings.read_text(encoding="utf-8")
+    PACKAGE.generate_config_inc({})
+    content = settings.read_text(encoding="utf-8")
+    assert "PARALLEL=" not in content and "USE_MOVE=" not in content
+
+
 @pytest.mark.parametrize("value", ["linux-x86_64 extra", "linux-aarch64 ", "linux\t-x86_64"])
 def test_os_arch_rejects_whitespace(value):
     from common.py.pkg_parser import ParseOsArchError, parse_os_arch

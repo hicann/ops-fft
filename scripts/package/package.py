@@ -569,10 +569,12 @@ def write_config_inc_var(name: str, package_attr: Dict, file: TextIO):
 
 def generate_config_inc(package_attr: Dict):
     """生成config.inc文件。"""
-    if 'parallel' not in package_attr and 'parallel_limit' not in package_attr and 'use_move' not in package_attr:
-        return
-    year = datetime.now(timezone.utc).year
     config_inc = os.path.join(TOP_DIR, "build", 'config.inc')
+    if not any(key in package_attr for key in ('parallel', 'parallel_limit', 'use_move')):
+        # Refresh an earlier build's generated settings, but keep clean builds file-free.
+        if not os.path.isfile(config_inc):
+            return
+    year = datetime.now(timezone.utc).year
     header = [
         '#!/bin/sh\n',
         '#----------------------------------------------------------------------------\n',
