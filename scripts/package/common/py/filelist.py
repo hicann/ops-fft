@@ -77,13 +77,18 @@ def soft_links_to_string(soft_links: List[str]) -> str:
 
 def file_item_to_string(item: FileItem) -> str:
     """文件条目转换为字符串。"""
-    return ','.join([
+    fields = [
         item.module, item.operation, item.relative_path_in_pkg, item.relative_install_path,
         item.is_in_docker, item.permission, item.owner_group, item.install_type,
         soft_links_to_string(item.softlink), config_feature_to_string(item.feature),
         item.is_common_path, item.configurable, item.hash_value, item.block,
         soft_links_to_string(item.pkg_inner_softlink), config_feature_to_string(item.chip)
-    ])
+    ]
+    # The installer uses awk with a comma separator and no CSV quoting.
+    for index, field in enumerate(fields, start=1):
+        if any(separator in field for separator in (',', '\r', '\n')):
+            raise FilelistError(f"Unsupported filelist delimiter in column {index}: {field!r}")
+    return ','.join(fields)
 
 
 def get_filelist_header_string() -> str:

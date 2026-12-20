@@ -28,6 +28,17 @@ PACKAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PACKAGE)
 
 
+@pytest.mark.parametrize("separator", [",", "\n", "\r"])
+def test_filelist_rejects_paths_that_shift_installer_fields(separator):
+    from common.py.filelist import FileItem, FilelistError, file_item_to_string
+
+    item = FileItem("fft", "copy", "lib", "lib/a.so", "N", "755", "root", "all",
+                    [], set(), "N", "N", "NA", "NA", [], set(), False)
+    assert len(file_item_to_string(item).split(",")) == 16
+    with pytest.raises(FilelistError, match="column 4"):
+        file_item_to_string(item._replace(relative_install_path=f"lib/a{separator}b.so"))
+
+
 @pytest.mark.parametrize(
     "filename,guard",
     [("ops-fft.h", "OPS_FFT_H"), ("2d.h", "CANN_2D_H"), ("fft.h", "FFT_H")],
