@@ -19,6 +19,17 @@ sys.path.insert(0, str(ROOT / "scripts/package"))
 from common.py import pkg_parser as PKG_PARSER  # noqa: E402
 
 
+def test_expand_wildcard_uses_literal_delivery_directory(tmp_path):
+    delivery = tmp_path / "build[1]"
+    for folder, filename in [(delivery, "expected.so"), (tmp_path / "build1", "other.so")]:
+        (folder / "lib").mkdir(parents=True)
+        (folder / "lib" / filename).touch()
+    env = PKG_PARSER.ParseEnv({}, None, str(delivery), str(tmp_path))
+    info = PKG_PARSER.FileInfoParsedResult({"value": "*.so", "dst_path": "lib"}, [], [], [])
+    files = PKG_PARSER.expand_file_info_asterisk(info, env)
+    assert [entry.file_info["value"] for entry in files] == ["expected.so"]
+
+
 def _make_config(tmp_path: Path, default_arch: str) -> Path:
     arch_tag = f"\n            <default_arch>{default_arch}</default_arch>" if default_arch else ""
     cfg = tmp_path / f"package_{default_arch or 'none'}.xml"

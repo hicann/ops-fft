@@ -795,7 +795,8 @@ def expand_file_info_asterisk(parsed_result: FileInfoParsedResult,
     file_info = parsed_result.file_info
     if check_contain_asterisk(file_info.get('value', '')):
         dst_prefix = get_dst_prefix(file_info, env)
-        dst_targets = sorted(glob.glob(get_dst_target(file_info, env)))
+        pattern = os.path.join(glob.escape(dst_prefix), os.path.basename(file_info['value']))
+        dst_targets = sorted(glob.glob(pattern))
         if 'exclude' in file_info:
             exclude = list(map(methodcaller('strip'), file_info['exclude'].split(';')))
         else:
