@@ -70,6 +70,13 @@ def main():
             logging.error("Version and dependency fields must be non-empty single-line values.")
             return False
 
+    packages = set()
+    for package in args.deps[::2]:
+        if package in packages:
+            logging.error("Duplicate dependency: %s", package)
+            return False
+        packages.add(package)
+
     content = "\n".join(gen_version_info_content(args.version, args.deps))
     with open(args.output, "w", encoding="utf-8") as file:
         file.write(content)
