@@ -55,17 +55,24 @@ __aicore__ __attribute__((always_inline)) inline bool nd2nz_copy_segmented(
     int32_t validRow, int32_t validCol,
     int64_t stride, int32_t C, int32_t R0)
 {
+    if (validRow <= 0 || validCol <= 0 || R0 <= 0) {
+        return true;
+    }
+    if (C <= 0 || stride <= 0) {
+        return true;
+    }
     int64_t srcNdStride = static_cast<int64_t>(R0) * stride;
+    int64_t dstNdStride = static_cast<int64_t>(R0) * C;
     int64_t srcNStride = stride;
-    if (srcNdStride < UINT16_STRIDE_LIMIT) {
+    if (srcNdStride < UINT16_STRIDE_LIMIT && dstNdStride < UINT16_STRIDE_LIMIT) {
         int32_t ndNum = validRow / R0;
         int32_t remains = validRow % R0;
         if (ndNum > 0) {
             AscendC::DataCopy(
                 dst, src,
                 AscendC::Nd2NzParams(
-                    ndNum, R0, validCol, R0 * stride,   // ndNum/nValue/dValue/srcNdMatrixStride
-                    srcNStride, R0, 1, R0 * C)          // srcDValue/dstNzC0Stride/dstNzNStride/dstNzMatrixStride
+                    ndNum, R0, validCol, srcNdStride,   // ndNum/nValue/dValue/srcNdMatrixStride
+                    srcNStride, R0, 1, dstNdStride)     // srcDValue/dstNzC0Stride/dstNzNStride/dstNzMatrixStride
             );
         }
         nd2nz_copy_tail(dst, src, ndNum, remains, validCol, srcNStride, stride, C, R0);
@@ -76,7 +83,7 @@ __aicore__ __attribute__((always_inline)) inline bool nd2nz_copy_segmented(
         int32_t remains = validRow % R0;
         for (int32_t i = 0; i < ndNum; i++) {
             AscendC::DataCopy(
-                dst[i * R0 * C], src[static_cast<int64_t>(i) * R0 * stride],
+                dst[static_cast<int64_t>(i) * R0 * C], src[static_cast<int64_t>(i) * R0 * stride],
                 AscendC::Nd2NzParams(
                     1, R0, validCol, 0,                 // ndNum/nValue/dValue/srcNdMatrixStride
                     srcNStride, R0, 1, 0)               // srcDValue/dstNzC0Stride/dstNzNStride/dstNzMatrixStride
