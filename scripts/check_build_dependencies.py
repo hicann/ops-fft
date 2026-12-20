@@ -34,7 +34,7 @@ def parse_version_line(line: str) -> str:
 
 def _find_version_line(filepath: str) -> Optional[str]:
     """查找首个 Version= 行。"""
-    with open(filepath, encoding="utf-8") as file:
+    with open(filepath, encoding="utf-8-sig") as file:
         for line in file:
             if line.startswith("Version="):
                 return line

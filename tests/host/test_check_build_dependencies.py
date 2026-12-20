@@ -81,6 +81,17 @@ def test_reports_parse_error_alongside_version_warning(tmp_path):
     assert "Check build dependency error!" in result.stderr
 
 
+def test_first_version_field_after_utf8_bom(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "9.0")
+    info = tmp_path / "share/info/runtime/version.info"
+    info.write_text("Version=9.0\n", encoding="utf-8-sig")
+    success = _run_check(tmp_path, "runtime", ">=9.0")
+    assert success.returncode == 0, success.stderr
+    mismatch = _run_check(tmp_path, "runtime", ">=9.1")
+    assert mismatch.returncode != 0
+    assert "runtime version is 9.0" in mismatch.stderr
+
+
 def test_succeeds_when_all_dependencies_match(tmp_path):
     _write_pkg_version(tmp_path, "runtime", "9.0.0")
     _write_pkg_version(tmp_path, "opbase", "9.0.1")
