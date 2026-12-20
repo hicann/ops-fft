@@ -64,7 +64,7 @@ class Version:
     @classmethod
     def match(cls, input_str):
         """输入字符串是否匹配版本号模式。"""
-        m = re.match(r'[.a-zA-Z0-9]+$', input_str)
+        m = re.fullmatch(r'[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*', input_str)
         return bool(m)
 
     @classmethod

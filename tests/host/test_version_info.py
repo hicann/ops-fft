@@ -42,6 +42,14 @@ def _load_version_info():
 vi = _load_version_info()
 
 
+@pytest.mark.parametrize("value", [".8", "8.", "8..0", ".", "[8..0,9.0)", "(,9.]"])
+def test_collect_requires_rejects_empty_version_segments(value):
+    item = vi.ItemElement("runtime", value)
+    config = vi.VersionXml("8.0", "8", {"fft": vi.CompatibleElement([item])})
+    with pytest.raises(vi.CollectRequiresFailed):
+        config.collect_requires("fft")
+
+
 def test_version_lt_handles_mixed_numeric_and_alpha_segments():
     """数字段与字母段混合比较不再抛出 TypeError，且纯数字保持数值顺序。"""
     versions = [
