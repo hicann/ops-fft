@@ -76,7 +76,7 @@ __index_list() {
     fi
 
     for list_item in ${list}; do
-        if [ ${1} -eq ${cnt} ]; then
+        if [ $# -ge 2 ] && [ ${1} -eq ${cnt} ]; then
             eval "${2}=\"${list_item}\""
             shift 2
             if [ $# -eq 0 ]; then

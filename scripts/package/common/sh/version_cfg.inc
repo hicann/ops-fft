@@ -36,7 +36,7 @@ __index_list_by_cut() {
     shift
 
     while true; do
-        if [ $# -eq 0 ]; then
+        if [ $# -lt 2 ]; then
             return 0
         fi
         _cnt_ilbc="${1}" && _cnt_ilbc=$((_cnt_ilbc+1))
@@ -52,14 +52,14 @@ __index_list_by_cut() {
 get_version_cfg_path() {
     local _outvar="$1"
     local _dirpath="$2"
-    eval "${_outvar}=$_dirpath/version.cfg"
+    eval "${_outvar}=\"${_dirpath}/version.cfg\""
 }
 
 # 获取版本状态配置新路径
 get_version_cfg_new_path() {
     local _outvar="$1"
     local _dirpath="$2"
-    eval "${_outvar}=$_dirpath/version.cfg.new"
+    eval "${_outvar}=\"${_dirpath}/version.cfg.new\""
 }
 
 # 解析配置行
