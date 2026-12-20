@@ -50,7 +50,11 @@ def read_pkg_version(
         recv.err_msgs.append(f"{filepath} does not exist in read_pkg_version!")
         return None
 
-    raw_line = _find_version_line(filepath)
+    try:
+        raw_line = _find_version_line(filepath)
+    except (OSError, UnicodeError) as error:
+        recv.err_msgs.append(f"Cannot read {filepath}: {error}")
+        return None
     if raw_line is None:
         recv.err_msgs.append(
             f"The version field was not found in {filepath} in read_pkg_version!"

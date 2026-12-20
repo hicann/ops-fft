@@ -106,3 +106,14 @@ def test_rejects_empty_version_values(tmp_path):
         assert result.returncode != 0
         assert "ERROR:" in result.stderr
         assert "empty" in result.stderr
+
+
+def test_unreadable_version_does_not_abort_other_dependency_checks(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "9.0")
+    invalid = tmp_path / "share/info/runtime/version.info"
+    invalid.write_bytes(b"Version=9.0\xff")
+    result = _run_check(tmp_path, "runtime", "9.0", "missing_pkg", "1.0")
+    assert result.returncode != 0
+    assert str(invalid) in result.stderr
+    assert "missing_pkg" in result.stderr
+    assert "Traceback" not in result.stderr
