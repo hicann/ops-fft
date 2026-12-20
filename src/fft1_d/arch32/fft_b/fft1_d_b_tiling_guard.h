@@ -25,10 +25,14 @@
  * fft_b 核函数 tiling 入口校验（issue #849，对齐 #841 ValidateFft1DNTiling 口径）：
  * - fft_n <= 0 或 fft_n / 256 == 0（即 [-255, 255] 全域）直接拒绝，兜底值 128 会
  *   自引入 batch_size_bulk = FFT_B_BULK_SUBBLOCK_BUDGET / (fft_n / 256) 的除零；
- * - iter_count 上界 FFT_B_MAX_ITERATION：超界时 tiling_para[4 + it] 越界读穿
- *   tiling GM 缓冲（下界 2 由 CUBE/VEC 分支既有 iter_count <= 1 早退保证）；
- * - batch_size <= 0：iter_count > 2 时 batch_size_bulk = batch_size，
- *   B_num = batch_size / batch_size_bulk 构成 0/0 除零（原仅 VEC 分支有兜底）。
+ * - iter_count != 2 直接拒绝（issue #902）：AIC/VEC 跨核同步协议仅对两级分解平衡，
+ *   CUBE 侧每组循环对 flag 0 做 iter_count 次 WaitFlagDev，VEC 侧每组仅 2 次
+ *   FftsCrossCoreSync，iter_count >= 3 时第 3 次 Wait 无配对 Set 将永久死等
+ *   （内核计算分支亦仅覆盖 it==0 与 it==1 且 iter_count==2 两档）；仅放行
+ *   iter_count == 2 同时消除原上界放行域内 tiling_para[4 + it] 越界读穿
+ *   tiling GM 缓冲的隐患（host 正常路径 InitRadixB 恒产出两级分解）；
+ * - batch_size <= 0：batch 分桶 B_num = batch_size / batch_size_bulk 与
+ *   batchRemain 的语义非法，沿用 #849 口径直接拒绝。
  * 校验失败由 CUBE/VEC 分支在任何核间同步前对称早退。
  */
 __aicore__ inline bool ValidateFft1DBTiling(const __gm__ int32_t *tiling_para)
@@ -36,8 +40,7 @@ __aicore__ inline bool ValidateFft1DBTiling(const __gm__ int32_t *tiling_para)
     const int32_t fftN = tiling_para[0];
     const int32_t batchSize = tiling_para[1];
     const int32_t iterCount = tiling_para[3];
-    if (fftN <= 0 || fftN / 256 == 0 || batchSize <= 0 || iterCount < 2 ||
-        iterCount > static_cast<int32_t>(FFT_B_MAX_ITERATION)) {
+    if (fftN <= 0 || fftN / 256 == 0 || batchSize <= 0 || iterCount != 2) {
         return false;
     }
     return true;

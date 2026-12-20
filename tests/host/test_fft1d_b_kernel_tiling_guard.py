@@ -5,7 +5,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""Host unit tests for the fft_b kernel tiling entry guard (issue #849)."""
+"""Host unit tests for the fft_b kernel tiling entry guard (issue #849, #902)."""
 
 import shutil
 import subprocess
@@ -32,8 +32,8 @@ static bool Check(int32_t fftN, int32_t batchSize, int32_t iterCount)
 int main()
 {
     assert(Check(256, 1, 2));
-    assert(Check(16384, 8, 10));
-    assert(Check(4096, 3, 5));
+    assert(Check(16384, 8, 2));
+    assert(Check(4096, 3, 2));
 
     assert(!Check(255, 1, 2));
     assert(!Check(128, 1, 2));
@@ -47,6 +47,9 @@ int main()
     assert(!Check(256, 1, 1));
     assert(!Check(256, 1, 0));
     assert(!Check(256, 1, -2));
+    assert(!Check(256, 1, 3));
+    assert(!Check(16384, 8, 10));
+    assert(!Check(4096, 3, 5));
     assert(!Check(256, 1, 11));
 
     std::cout << "FFT_B_TILING_GUARD_PASS\n";
@@ -56,7 +59,7 @@ int main()
 
 
 def test_fft1d_b_tiling_guard_rejects_invalid_tiling(tmp_path):
-    """ValidateFft1DBTiling rejects fft_n/256==0, bad batch_size and iter_count bounds."""
+    """ValidateFft1DBTiling rejects fft_n/256==0, bad batch_size and iter_count != 2."""
     compiler = shutil.which("g++")
     if compiler is None:
         pytest.skip("g++ required for fft_b tiling guard test")
