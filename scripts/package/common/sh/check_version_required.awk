@@ -258,7 +258,7 @@ BEGIN {
         } else {
             if (one_compated) {
                 if (gt_require) {
-                    matched_gt = 1
+                    matched_gt = !in_gt
                     in_gt = 1
                     continue
                 }
