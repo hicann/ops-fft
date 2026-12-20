@@ -57,4 +57,8 @@ assert_compat "9.0" ">=9.0,>=9.0.1" "F"
 assert_compat "9.0" ">=9.0.1,>=9.0,<10.0" "F"
 assert_compat "9.0" ">=7,<8,>=9,<10" "T"
 
+assert_compat "9.9007199254740992" "9.9007199254740993" "F"
+assert_compat "9.9007199254740993" ">9.9007199254740992" "T"
+assert_compat "9.0001" "9.1" "T"
+
 echo "test_check_version_required: PASS"

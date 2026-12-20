@@ -16,10 +16,16 @@ function strip(input) {
 
 function cmp_version_seg(a, b) {
     if (a ~ /^[0-9]+$/ && b ~ /^[0-9]+$/) {
-        if ((a + 0) < (b + 0)) {
+        # Compare decimal strings without rounding long build identifiers.
+        sub(/^0+/, "", a)
+        sub(/^0+/, "", b)
+        if (length(a) != length(b)) {
+            return length(a) < length(b) ? -1 : 1
+        }
+        if (("x" a) < ("x" b)) {
             return -1
         }
-        if ((a + 0) > (b + 0)) {
+        if (("x" a) > ("x" b)) {
             return 1
         }
         return 0
