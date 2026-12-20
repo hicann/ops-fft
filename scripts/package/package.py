@@ -709,7 +709,8 @@ def args_parse():
     parser.add_argument('--disable-multi-version', action='store_true', help='Disable multi version.')
     # 检查打包配置
     parser.add_argument('--package-check', action='store_true', help='check package config.')
-    parser.add_argument('--check_size', nargs='?', const='', default='', help="Check the size of a file or directory.")
+    parser.add_argument('--check_size', nargs='?', const='True', default='', type=str.capitalize,
+                        choices=('True', 'False'), help="Check the size of a file or directory.")
     parser.add_argument('--pkg-name-style', metavar='pkg_name_style', default='common', help='Package name style.')
     return parser.parse_args()
 

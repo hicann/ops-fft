@@ -53,3 +53,12 @@ def test_cli_package_style_and_existing_controls(additional, style, expected, mo
     assert args.pkg_name_style == style
     actual = PACKAGE.PackageName(CURRENT_INFO, args, "9.0.0").getvalue()
     assert actual == expected
+
+
+@pytest.mark.parametrize("options,expected", [
+    ([], ""), (["--check_size"], "True"), (["--check_size=true"], "True"),
+    (["--check_size", "True"], "True"), (["--check_size=False"], "False"),
+])
+def test_size_check_flag_enables_the_repack_gate(monkeypatch, options, expected):
+    monkeypatch.setattr(sys, "argv", ["package.py", *options])
+    assert PACKAGE.args_parse().check_size == expected
