@@ -23,7 +23,7 @@ fi
 check_path_pre() {
   local in_checkpath_0="$1"
   local in_checkpath_1=$(echo "${in_checkpath_0}" | cut -d"=" -f2)
-  if [ "${in_checkpath_1}" = "" ]; then
+  if [ -z "${in_checkpath_1//[[:space:]]/}" ]; then
     logandprint "[WARNING]: please input correct path"
     exit 1
   fi

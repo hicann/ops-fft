@@ -58,4 +58,15 @@ else
     grep -q "version.info not exists" "${noinfo_log}" || { echo "FAIL: missing deterministic error message"; exit 1; }
 fi
 
+# issue #779：仅含空白的 checkpath 拆分后没有组件，必须与空路径一样非零失败。
+for whitespace_arg in "--checkpath= " "--checkpath=   " $'--checkpath=	'; do
+    rc=0
+    bash "${pkg_script_dir}/ver_check.sh" "${whitespace_arg}" < /dev/null > "${tmpdir}/whitespace.log" 2>&1 || rc=$?
+    [ "${rc}" != "0" ] || { echo "FAIL: whitespace checkpath unexpectedly succeeded"; exit 1; }
+    grep -q "please input correct path" "${tmpdir}/whitespace.log" || {
+        echo "FAIL: whitespace checkpath missing path warning"
+        exit 1
+    }
+done
+
 echo "test_ver_check_version_info_path: PASS"
