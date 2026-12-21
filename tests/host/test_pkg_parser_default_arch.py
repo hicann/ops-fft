@@ -97,6 +97,20 @@ def test_default_arch_derives_target_env_when_os_arch_empty(tmp_path):
     assert parsed.packer_config.fill_is_common_path.keywords["target_env"] == "x86_64-linux"
 
 
+def test_version_directory_override_in_install_paths(tmp_path):
+    cfg = _make_config(tmp_path, "x86_64")
+    xml = cfg.read_text(encoding="utf-8").replace("$(TARGET_ENV)", "$(VERSION_DIR)")
+    cfg.write_text(xml, encoding="utf-8")
+    opts = PKG_PARSER.ParseOption(os_arch="", pkg_version="", build_type="", package_check=False)
+    for override, expected in (("", "cann"), ("custom", "custom")):
+        args = PKG_PARSER.Namespace(disable_multi_version=False, version_dir=override)
+        parsed = PKG_PARSER.parse_xml_config(str(cfg), str(tmp_path), opts, args)
+        assert parsed.dir_install_list[0]["value"] == f"{expected}/bin"
+    args.disable_multi_version = True
+    parsed = PKG_PARSER.parse_xml_config(str(cfg), str(tmp_path), opts, args)
+    assert parsed.packer_config.fill_is_common_path is iter
+
+
 def test_config_hash_tracks_the_delivered_file(tmp_path):
     import hashlib
 

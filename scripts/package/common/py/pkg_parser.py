@@ -1149,6 +1149,8 @@ def parse_xml_config(filepath: str,
         sys.exit(FAIL)
     if args.disable_multi_version:
         version_dir = None
+    elif getattr(args, 'version_dir', None):
+        version_dir = args.version_dir
     timestamp = get_timestamp(args)
     try:
         env_dict = parse_env_dict(
