@@ -59,6 +59,16 @@ def parse_summary(stream_text):
     return summary
 
 
+def test_read_comparison_file_rejects_a_short_read(tmp_path, monkeypatch):
+    path = tmp_path / "case_output.bin"
+    np.array([1, 2, 3], dtype=np.float32).tofile(path)
+    original = np.fromfile
+    assert MODULE.read_comparison_file(path).size == 3
+    monkeypatch.setattr(np, "fromfile", lambda stream, dtype: original(stream, dtype=dtype, count=2))
+    with pytest.raises(ValueError, match="incomplete read"):
+        MODULE.read_comparison_file(path)
+
+
 def test_parse_case_filter_variants():
     assert MODULE.parse_case_filter(None) is None
     assert MODULE.parse_case_filter('') is None

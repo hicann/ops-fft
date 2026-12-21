@@ -35,6 +35,8 @@ def read_comparison_file(path):
                 f"{path}: {size} bytes do not form complete float32 values"
             )
         values = np.fromfile(stream, dtype=dtype)
+        if values.nbytes != size or os.fstat(stream.fileno()).st_size != size:
+            raise ValueError(f"{path}: incomplete read or comparison file size changed")
     if not np.all(np.isfinite(values)):
         raise ValueError(f"{path}: nonfinite comparison values")
     return values
