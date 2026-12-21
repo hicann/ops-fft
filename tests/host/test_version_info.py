@@ -92,3 +92,10 @@ def test_collect_requires_rejects_invalid_interval_endpoint(value):
 @pytest.mark.parametrize("value", ["(, 9.0]", "[8.0.RC1, )", "[8.0, 9.0)"])
 def test_interval_allows_unbounded_and_spaced_endpoints(value):
     assert isinstance(vi.VersionXml.parse_version(value), vi.Interval)
+
+
+@pytest.mark.parametrize("value", ["[]", "[8.0)", "(8.0]", "[8.0]", "(8.0)"])
+def test_interval_requires_two_comma_separated_endpoints(value):
+    assert vi.Interval.match(value) is False
+    with pytest.raises(vi.ParseVersionFailed):
+        vi.VersionXml.parse_version(value)

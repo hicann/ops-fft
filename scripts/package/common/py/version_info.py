@@ -138,9 +138,9 @@ class Interval(NamedTuple):
         if not input_str.endswith(')') and not input_str.endswith(']'):
             return False
         input_str = input_str[1:-1]
-        if input_str.count(',') > 1:
+        if input_str.count(',') != 1:
             return False
-        return all(Version.match(part.strip()) for part in input_str.split(',') if part.strip())
+        return all(not part.strip() or Version.match(part.strip()) for part in input_str.split(','))
 
     @classmethod
     def parse(cls, input_str):
