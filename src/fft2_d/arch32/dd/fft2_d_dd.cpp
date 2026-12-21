@@ -14,6 +14,7 @@
 #include <limits>
 #include <new>
 #include "fft_common_core.h"
+#include "fft_real_root.h"
 #include "fft2_d_dd_tilingdata.h"
 #include "fft2_d_dd_kernel.h"
 
@@ -40,11 +41,10 @@ static std::vector<float> InitPQMatrix(int64_t fftN, bool forward, bool isP)
     int64_t inSize = 2 * fftN;
     int64_t outSize = 2 * fftN;
 
-    std::vector<double> cosTable(fftN);
-    std::vector<double> sinTable(fftN);
-    for (int i = 0; i < fftN; i++) {
-        cosTable[i] = cos(K_2PI * i / fftN);
-        sinTable[i] = sin(K_2PI * i / fftN);
+    std::vector<float> cosTable(fftN);
+    std::vector<float> sinTable(fftN);
+    for (int64_t i = 0; i < fftN; i++) {
+        RealFftRoot(i, fftN, 1.0, cosTable[i], sinTable[i]);
     }
 
     std::vector<float> pqMatrix(outSize * inSize, 0.0f);
