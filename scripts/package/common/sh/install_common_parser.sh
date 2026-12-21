@@ -404,7 +404,9 @@ get_file_owner_group() {
     local _result
 
     _result="$(stat -c %U "${_path}"):$(stat -c %G "${_path}")"
-    eval "${_outvar}=\"${_result}\""
+    IFS= read -r "${_outvar}" <<EOF
+${_result}
+EOF
 }
 
 # 根据pkg_inner_softlink创建软链接
@@ -1306,8 +1308,12 @@ pkg_in_dbinfo() {
 expand_custom_options() {
     local _outvar="$1"
     local _custom_options="$2"
+    local _expanded
 
-    eval "${_outvar}=\"$(echo "${_custom_options}" | tr "," " ")\""
+    _expanded="$(printf '%s\n' "${_custom_options}" | tr "," " ")"
+    IFS= read -r "${_outvar}" <<EOF
+${_expanded}
+EOF
 }
 
 # 调用子包自定义脚本
