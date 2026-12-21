@@ -60,7 +60,7 @@ if [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = all ]; }; then
         mapfile -t SELECTED_OPS <<< "${ops_list}"
     fi
     reason=all
-elif [ $# -eq 1 ] && [ -f "$1" ]; then
+elif [[ $# -eq 1 && ( "$1" = /* || "$1" = [a-zA-Z]:* ) && -f "$1" ]]; then
     filelist=$(realpath "$1")
     # A blank-only list must not be mistaken for a documentation-only change.
     if ! LC_ALL=C grep -q '[^[:space:]]' -- "${filelist}"; then

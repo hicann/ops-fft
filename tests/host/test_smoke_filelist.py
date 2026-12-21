@@ -70,3 +70,21 @@ def test_smoke_resolves_caller_filelist_before_switching_roots(tmp_path, mode):
     )
     assert run.returncode == 0, run.stdout + run.stderr
     assert "suite: fft1_d" in run.stdout
+
+
+def test_missing_caller_manifest_does_not_read_repository_namesake(tmp_path):
+    bash = shutil.which("bash") or pytest.skip("bash is required")
+    repo = tmp_path / "repo"
+    ci = repo / "scripts/ci"
+    ci.mkdir(parents=True)
+    for name in ("run_smoke.sh", "select_ops.py"):
+        content = (ROOT / "scripts/ci" / name).read_text(encoding="utf-8")
+        (ci / name).write_bytes(content.encode("utf-8"))
+    (repo / "changes.txt").write_bytes(b"README.md\n")
+    run = subprocess.run(
+        [bash, "repo/scripts/ci/run_smoke.sh", "changes.txt"], cwd=tmp_path,
+        env=dict(os.environ, PYTHON=sys.executable), capture_output=True, text=True, timeout=15,
+    )
+    assert run.returncode != 0
+    assert "changes.txt" in run.stderr
+    assert "reason=none" not in run.stdout
