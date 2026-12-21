@@ -393,8 +393,11 @@ def checksum_value(limit_value, release_dir):
     # 每个目录 4096B，且随文件系统而异），不是包内容；此前把每层目录的元数据
     # 计入总量，目录越多虚高越大，按 KB 标定的 limit 上限会被误穿（真实内容
     # 未超限却报"size exceeds maximum"）。符号链接文件维持既有排除口径。
+    # os.walk follows a symlink passed as its root even with followlinks=False.
+    if os.path.islink(os.path.normpath(path)):
+        return True
     size = 0
-    if os.path.isfile(path) and not os.path.islink(path):
+    if os.path.isfile(path):
         size = os.path.getsize(path)
 
     def report_walk_error(error):

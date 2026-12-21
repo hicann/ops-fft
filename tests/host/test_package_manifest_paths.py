@@ -48,3 +48,22 @@ def test_install_parent_walk_stops_at_drive_root(monkeypatch):
     parents = filelist.get_install_path_dirs(r"C:\sdk\bin\fft.dll")
     assert list(islice(parents, 5)) == [r"C:\sdk\bin", r"C:\sdk"]
     assert list(filelist.get_install_path_dirs("lib/fft.so")) == ["lib"]
+
+
+def test_directory_link_target_is_not_charged_to_package(tmp_path, monkeypatch):
+    import os
+
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    (folder / "fft.so").write_bytes(b"x" * 1025)
+    row = ["fft", "lib", "", "", "1", "soc", "product", "release"]
+    assert not PACKAGE.checksum_value(row, str(tmp_path))
+    original = os.path.islink
+
+    def is_link(path):
+        return str(path) == str(folder) or original(path)
+
+    monkeypatch.setattr(PACKAGE.os.path, "islink", is_link)
+    assert PACKAGE.checksum_value(row, str(tmp_path))
+    row[1] = "lib/"
+    assert PACKAGE.checksum_value(row, str(tmp_path))
