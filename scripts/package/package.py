@@ -357,15 +357,10 @@ def check_path_is_conflict(xml_config):
     install_path_list = set()
     pkg_softlink_list = set()
     for item in xml_config.package_content_list:
-        value_list = item.get('value').split('/')
-        target_name = value_list[-1] if value_list[-1] else value_list[-2]
         if item.get('install_path'):
-            install_path_list.add(
-                os.path.join(item['install_path'], target_name)
-            )
-        if item.get('pkg_inner_softlink'):
-            pkg_softlink = item.get('pkg_inner_softlink')
-            pkg_softlink_list.add(pkg_softlink)
+            target = os.path.join(item['install_path'], get_target_name(item))
+            install_path_list.add(os.path.normpath(target))
+        pkg_softlink_list.update(os.path.normpath(link) for link in get_pkg_inner_softlink(item) if link)
     if install_path_list & pkg_softlink_list:
         CommLog.cilog_info('intersection:{}'.format(install_path_list & pkg_softlink_list))
         CommLog.cilog_info('path conflicting: pkg_inner_softlink dir equals install_path!!')

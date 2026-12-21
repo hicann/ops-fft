@@ -172,3 +172,14 @@ def test_version_header_rejects_macro_name_collisions(content, duplicate):
     config = {"value": "fft.h", "content": content}
     with pytest.raises(ValueError, match=duplicate):
         list(PACKAGE.generate_version_header_content(config))
+
+
+def test_package_conflict_uses_installed_name_and_each_link():
+    from types import SimpleNamespace
+
+    target = {"value": "raw.so", "rename": "fft.so", "install_path": "lib"}
+    links = {"value": "other.so", "install_path": "bin", "pkg_inner_softlink": "lib/alias;lib/./fft.so"}
+    config = SimpleNamespace(package_content_list=[target, links])
+    assert PACKAGE.check_path_is_conflict(config) == PACKAGE.FAIL
+    links["pkg_inner_softlink"] = "lib/raw.so"
+    assert PACKAGE.check_path_is_conflict(config) == PACKAGE.SUCCESS
