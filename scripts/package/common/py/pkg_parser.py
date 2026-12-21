@@ -11,6 +11,7 @@
 # ----------------------------------------------------------------------------
 
 import copy
+from datetime import datetime
 import glob
 import hashlib
 import itertools
@@ -502,11 +503,15 @@ def get_timestamp(args: Namespace) -> Optional[str]:
 
     tag = args.tag
     if tag:
-        timestamp_re = r"\d{8}_\d{9}"
+        timestamp_re = r"(?<![0-9])[0-9]{8}_[0-9]{9}(?![0-9])"
         timestamp_list = re.findall(timestamp_re, tag)
         if not timestamp_list:
             raise PackageError("The {} format is incorrect.".format(tag))
         timestamp = timestamp_list[-1]
+        try:
+            datetime.strptime(timestamp[:15], "%Y%m%d_%H%M%S")
+        except ValueError as error:
+            raise PackageError(f"Invalid package timestamp: {timestamp}") from error
     else:
         timestamp = None
     return timestamp

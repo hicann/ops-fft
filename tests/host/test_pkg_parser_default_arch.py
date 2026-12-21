@@ -124,3 +124,14 @@ def test_conflicting_package_checks_do_not_silently_disable_validation():
         PKG_PARSER.parse_package_info(info)
     info[1].text = "yes"
     assert PKG_PARSER.parse_package_info(info)["package_check"] is True
+
+
+def test_package_tag_requires_a_real_timestamp():
+    from argparse import Namespace
+
+    import pytest
+
+    for value in ("20260229_123456000", "20261201_240000000", "20261201_1200000001"):
+        with pytest.raises(PKG_PARSER.PackageError):
+            PKG_PARSER.get_timestamp(Namespace(tag=f"fft_{value}_release"))
+    assert PKG_PARSER.get_timestamp(Namespace(tag="fft_20240229_235959999")) == "20240229_235959999"
