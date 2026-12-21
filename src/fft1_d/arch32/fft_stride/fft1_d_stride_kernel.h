@@ -673,6 +673,27 @@ __aicore__ __inline__ void TransposeAndMatmul(__gm__ float *__restrict__ gm_c, _
     PIPE_BARRIER(ALL);
 }
 
+__aicore__ inline bool ValidateFft1DStrideTiling(const __gm__ int32_t *tiling_para)
+{
+    const int32_t batch_size = tiling_para[0];
+    const int32_t fft_length = tiling_para[1];
+    const int32_t fft_stride = tiling_para[2];
+    const int32_t iter_count = tiling_para[4];
+    const int32_t S0 = tiling_para[10];
+    const int32_t maxS0 = static_cast<int32_t>(UB_BUF_REAL1_OFFSET / (COMPLEX_DOUBLE * sizeof(float)));
+    if (batch_size <= 0 || fft_length <= 0 || fft_stride <= 0 || iter_count <= 0 || iter_count > 5 ||
+        S0 <= 0 || S0 > maxS0 || static_cast<int64_t>(AscendC::GetBlockNum()) <= 0 ||
+        static_cast<int64_t>(AscendC::GetTaskRation()) <= 0) {
+        return false;
+    }
+    for (int32_t i = 0; i < iter_count; i++) {
+        if (tiling_para[5 + i] <= 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 extern "C" __global__ __aicore__ void fft_stride(__gm__ uint8_t *__restrict__ ffts_addr,
                                                  __gm__ float *__restrict__ gm_input,
                                                  __gm__ float *__restrict__ gm_s_matrix,
@@ -694,6 +715,9 @@ extern "C" __global__ __aicore__ void fft_stride(__gm__ uint8_t *__restrict__ ff
         uint64_t config = 1 | (mode << 4) | (flag_id << 8);
 
         auto tiling_para = reinterpret_cast<__gm__ int32_t *>(tiling_para_gm);
+        if (!ValidateFft1DStrideTiling(tiling_para)) {
+            return;
+        }
         const int32_t batch_size = tiling_para[0];
         const int32_t fft_length = tiling_para[1];
         const int32_t fft_stride = tiling_para[2];
@@ -704,7 +728,7 @@ extern "C" __global__ __aicore__ void fft_stride(__gm__ uint8_t *__restrict__ ff
         const int32_t big_loop_count = CeilDiv<int64_t>(fft_stride, S0);
         const int32_t big_loop_remain_count = fft_stride % S0;
 
-        __gm__ float *__restrict__ gm_wksp2 = gm_workspace + fft_length * S0 * COMPLEX_DOUBLE;
+        __gm__ float *__restrict__ gm_wksp2 = gm_workspace + static_cast<int64_t>(fft_length) * S0 * COMPLEX_DOUBLE;
 
         // matmul iter
         for (int32_t big_loop_idx = 0; big_loop_idx < big_loop_count; big_loop_idx++) {
@@ -727,7 +751,7 @@ extern "C" __global__ __aicore__ void fft_stride(__gm__ uint8_t *__restrict__ ff
                 tempRemain /= tempN;
                 TransposeAndMatmul(gm_iter_out, gm_iter_s_matrix, gm_iter_in, tempBatch, tempRepeat / tempBatch, tempN * 2,
                                 tempN * 2, tempRemain * S0_current);
-                gm_iter_s_matrix += tempRepeat * 2 * tempN * 2 * tempN;
+                gm_iter_s_matrix += static_cast<int64_t>(tempRepeat) * 2 * tempN * 2 * tempN;
 
                 flag_id = SYNC_ALL_CORE_FLAG_ID;
                 FftsCrossCoreSync<PIPE_FIX, SYNC_ALL_CORE_MODE_CODE>(flag_id);
@@ -752,6 +776,9 @@ extern "C" __global__ __aicore__ void fft_stride(__gm__ uint8_t *__restrict__ ff
         SetVectorMask<float>((uint64_t)-1, (uint64_t)-1);
 
         auto tiling_para = reinterpret_cast<__gm__ int32_t *>(tiling_para_gm);
+        if (!ValidateFft1DStrideTiling(tiling_para)) {
+            return;
+        }
         const int32_t batch_size = tiling_para[0];
         const int32_t fft_length = tiling_para[1];
         const int32_t fft_stride = tiling_para[2];
@@ -762,7 +789,7 @@ extern "C" __global__ __aicore__ void fft_stride(__gm__ uint8_t *__restrict__ ff
         const int32_t big_loop_count = CeilDiv<int64_t>(fft_stride, S0);
         const int32_t big_loop_remain_count = fft_stride % S0;
 
-        __gm__ float *__restrict__ gm_wksp2 = gm_workspace + fft_length * S0 * COMPLEX_DOUBLE;
+        __gm__ float *__restrict__ gm_wksp2 = gm_workspace + static_cast<int64_t>(fft_length) * S0 * COMPLEX_DOUBLE;
 
         uint64_t flag_id = SYNC_ALL_CORE_FLAG_ID;
         uint64_t mode = 0;  // all core sync
