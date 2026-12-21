@@ -33,12 +33,16 @@ def parse_version_line(line: str) -> str:
 
 
 def _find_version_line(filepath: str) -> Optional[str]:
-    """查找首个 Version= 行。"""
+    """读取 Version 字段，拒绝互相矛盾的声明。"""
+    found = None
     with open(filepath, encoding="utf-8-sig") as file:
         for line in file:
-            if line.startswith("Version="):
-                return line
-    return None
+            if not line.startswith("Version="):
+                continue
+            if found is not None and line.strip() != found.strip():
+                raise ValueError("Conflicting Version fields")
+            found = line
+    return found
 
 
 def read_pkg_version(
@@ -52,7 +56,7 @@ def read_pkg_version(
 
     try:
         raw_line = _find_version_line(filepath)
-    except (OSError, UnicodeError) as error:
+    except (OSError, ValueError) as error:
         recv.err_msgs.append(f"Cannot read {filepath}: {error}")
         return None
     if raw_line is None:

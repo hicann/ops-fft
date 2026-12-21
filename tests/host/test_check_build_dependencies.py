@@ -119,6 +119,18 @@ def test_rejects_empty_version_values(tmp_path):
         assert "empty" in result.stderr
 
 
+def test_conflicting_versions_do_not_depend_on_field_order(tmp_path):
+    for first, second in [("9.0", "8.0"), ("8.0", "9.0")]:
+        _write_pkg_version(tmp_path, "runtime", f"{first}\nVersion={second}")
+        result = _run_check(tmp_path, "runtime", ">=9.0", "missing_pkg", "1.0")
+        assert "Conflicting Version fields" in result.stderr
+        assert "missing_pkg" in result.stderr
+        assert _run_check(tmp_path, "runtime", ">=9.0").returncode != 0
+
+    _write_pkg_version(tmp_path, "runtime", "9.0\nVersion=9.0")
+    assert _run_check(tmp_path, "runtime", ">=9.0").returncode == 0
+
+
 def test_unreadable_version_does_not_abort_other_dependency_checks(tmp_path):
     _write_pkg_version(tmp_path, "runtime", "9.0")
     invalid = tmp_path / "share/info/runtime/version.info"
