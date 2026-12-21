@@ -225,9 +225,11 @@ def parse_package_info(package_info_ele: Optional[ET.Element]) -> Dict:
     if package_info_ele is None:
         return {}
 
-    attr = dict(
-        chain.from_iterable(map(get_package_info_attrs, list(package_info_ele)))
-    )
+    attr = {}
+    for key, value in chain.from_iterable(map(get_package_info_attrs, package_info_ele)):
+        if key in attr and attr[key] != value:
+            raise PackageError(f"Conflicting package_info values for {key}")
+        attr[key] = value
 
     return attr
 

@@ -111,3 +111,16 @@ def test_read_version_info_rejects_misidentified_fields(tmp_path):
             PKG_PARSER.read_version_info(str(tmp_path), attrs)
     info.write_text("Version=9.0.0\nversion_dir=cann", encoding="utf-8")
     assert PKG_PARSER.read_version_info(str(tmp_path), attrs) == ("9.0.0", "cann")
+
+
+def test_conflicting_package_checks_do_not_silently_disable_validation():
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    info = ET.fromstring("<package_info><package_check>true</package_check>"
+                         "<package_check>false</package_check></package_info>")
+    with pytest.raises(PKG_PARSER.PackageError, match="package_check"):
+        PKG_PARSER.parse_package_info(info)
+    info[1].text = "yes"
+    assert PKG_PARSER.parse_package_info(info)["package_check"] is True
