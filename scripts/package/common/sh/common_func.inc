@@ -1014,7 +1014,7 @@ preinstall_process() {
     local ret
 
     # 参数列表末尾添加--参数
-    eval set -- "$@ --"
+    set -- "$@" "--"
 
     while true
     do
