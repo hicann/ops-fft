@@ -512,7 +512,9 @@ inline void InitMixRadixParam(
     if (fftN == 0)
         fftN = 1;
     int64_t n = fftN, stepLen = (int64_t)radixVec.size();
-    int64_t maxFloat = (parity == 0 && fftN <= EVEN_THRESHOLD) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
+    // Even R2C/C2R kernels unconditionally pass max_floats = 1 << 22 for all fftN;
+    // keep the 5 * 2^21 full-batch fallback so C2C mix (1 << 21, parity == 0) is also covered.
+    int64_t maxFloat = (parity == 0) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
     int64_t batchPartLen = (maxFloat + fftN - 1) / fftN;
     if (batchPartLen == 0)
         batchPartLen = 1;
@@ -520,7 +522,7 @@ inline void InitMixRadixParam(
     int64_t batchRemain = batchSize % batchPartLen;
     if (batchLoop == 1 && batchRemain > 0)
         batchPartLen = batchRemain;
-    if (n > maxFloat * RADIX_LEN_FIVE_NUM)
+    if (n > L2_CACHE_MAX_FLOAT_21 * RADIX_LEN_FIVE_NUM)
         batchPartLen = batchSize;
     constexpr int64_t kFloatBytes = static_cast<int64_t>(sizeof(float));
     int64_t tmpWsMax = (stepLen == 1) ? 0 : batchPartLen * 2 * fftN * kFloatBytes;
