@@ -36,3 +36,15 @@ def test_top_level_allowance_does_not_cover_nested_namesake(tmp_path):
     root = str(release) + "/"
     assert not PACKAGE.check_add_dir(root, str(release), ["lib"])
     assert PACKAGE.check_add_dir(root, str(release), ["lib", "plugins/lib"])
+
+
+def test_install_parent_walk_stops_at_drive_root(monkeypatch):
+    import ntpath
+    from itertools import islice
+    from types import SimpleNamespace
+    from common.py import filelist
+
+    monkeypatch.setattr(filelist, "os", SimpleNamespace(path=ntpath))
+    parents = filelist.get_install_path_dirs(r"C:\sdk\bin\fft.dll")
+    assert list(islice(parents, 5)) == [r"C:\sdk\bin", r"C:\sdk"]
+    assert list(filelist.get_install_path_dirs("lib/fft.so")) == ["lib"]

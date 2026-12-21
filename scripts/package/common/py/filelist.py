@@ -152,9 +152,12 @@ def is_specific_install_type(file_item: FileItem, install_types: Set[str]) -> bo
 def get_install_path_dirs(install_path: str) -> Iterator[str]:
     """获取安装路径父目录。"""
     install_path = os.path.dirname(install_path)
-    while install_path not in ('', '/'):
+    while install_path:
+        parent = os.path.dirname(install_path)
+        if parent == install_path:
+            break
         yield install_path
-        install_path = os.path.dirname(install_path)
+        install_path = parent
 
 
 def get_missing_dir_set(filelist: FileList) -> Set[str]:
