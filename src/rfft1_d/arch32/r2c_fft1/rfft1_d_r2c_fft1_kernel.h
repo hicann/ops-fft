@@ -284,13 +284,10 @@ class FFTCustom {
     TQue<QuePosition::VECIN, 4> inQueueSrc;
     TQue<QuePosition::VECOUT, 2> outQueueDst;
     LocalTensor<uint32_t> gatherLocal, gatherLocal2;
-    int elementsPerBlock;
     static constexpr int TILE_LENGTH = 4096;
 public:
     __aicore__ inline FFTCustom() {}
     __aicore__ inline void Init(TPipe *pipe) {
-        elementsPerBlock = 32 / sizeof(T);
-
         pipe->InitBuffer(inQueueSrc, 4, TILE_LENGTH * 2 * sizeof(T));
         pipe->InitBuffer(outQueueDst, 2, TILE_LENGTH * 2 * sizeof(T));
     }
@@ -323,8 +320,9 @@ public:
         for (int i = startIdx; i < startIdx + calcNum; ) {
             int calcM = min(startIdx + calcNum - i, TILE_LENGTH / n);
             LocalTensor<T> xLocal = inQueueSrc.AllocTensor<T>();
-            int calcMCeil = (calcM + elementsPerBlock - 1) / elementsPerBlock * elementsPerBlock;
-            DataCopy(xLocal, xGlobal[static_cast<int64_t>(i) * n], calcMCeil * n);
+            DataCopyExtParams copyInParams{1, static_cast<uint32_t>(calcM * n * sizeof(T)), 0, 0, 0};
+            DataCopyPad(xLocal, xGlobal[static_cast<int64_t>(i) * n], copyInParams,
+                        DataCopyPadExtParams<T>{false, 0, 0, static_cast<T>(0)});
             inQueueSrc.EnQue(xLocal);
 
             xLocal = inQueueSrc.DeQue<T>();
