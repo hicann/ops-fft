@@ -92,6 +92,10 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     if not paths:
         return [], "none"
 
+    # A parent component can leave a documentation or single-operator subtree.
+    if any(".." in PurePosixPath(path).parts for path in paths):
+        return sorted(available), "all"
+
     if any(path.startswith(COMMON_SRC_PREFIXES) for path in paths):
         return sorted(available), "all"
     selected = _mapping_ops(paths) & available

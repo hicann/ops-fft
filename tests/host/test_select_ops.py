@@ -102,3 +102,12 @@ def test_bom_without_a_changed_path_is_not_a_documentation_change(tmp_path, cont
     assert result.returncode == 2
     assert "PR changed-file list is empty" in result.stderr
     assert "reason=none" not in result.stdout
+
+
+@pytest.mark.parametrize("path", [
+    "docs/../src/common/host/test_helper.py",
+    "src/fft1_d/../common/host/test_helper.py",
+    "tests/host/../../include/cann_ops_fft.h",
+])
+def test_parent_components_cannot_hide_shared_changes(tmp_path, path):
+    assert run_selector(tmp_path, path) == ["reason=all", "ops=fft1_d,irfft1_d"]
