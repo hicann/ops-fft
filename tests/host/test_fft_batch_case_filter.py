@@ -164,3 +164,10 @@ def test_gen_unknown_case_fails_without_generation(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sys, 'argv', ['generate', '--cases', 'batch_a,ghost'])
     assert MODULE.gen_main([{'name': 'batch_a'}], generate) == 1
+
+
+def test_empty_registries_do_not_report_success(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["compare"])
+    assert MODULE.compare_main(tmp_path, {}) == 1
+    monkeypatch.setattr(sys, "argv", ["generate"])
+    assert MODULE.gen_main([], lambda *_: pytest.fail("no case expected")) == 1

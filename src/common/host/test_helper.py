@@ -181,6 +181,9 @@ def compare_main(curr_dir, configs):
     args = parser.parse_args()
     if conflicting_case_selectors(args):
         return 2
+    if not configs:
+        logger.error("No FFT test cases registered")
+        return 1
     if args.case is not None:
         cfg = configs.get(args.case)
         if cfg is None:
@@ -239,6 +242,9 @@ def gen_main(configs, gen_one_fn):
     args = parser.parse_args()
     if conflicting_case_selectors(args):
         return 2
+    if not configs:
+        logger.error("No FFT test cases registered")
+        return 1
     if args.case is not None:
         cfg = next((c for c in configs if c["name"] == args.case), None)
         if cfg is None:
