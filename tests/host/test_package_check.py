@@ -161,3 +161,14 @@ def test_size_check_fails_when_subdirectory_cannot_be_scanned(tmp_path, monkeypa
 
     monkeypatch.setattr(os, "scandir", deny_nested)
     assert not PACKAGE.checksum_value(["fft", "lib", "", "", "1", "soc", "product"], str(tmp_path))
+
+
+@pytest.mark.parametrize("content,duplicate", [
+    ({"FFT_VERSION": "9.0.0", "FFT_MAJOR": "8"}, "FFT_MAJOR"),
+    ({"FFT_MAJOR": "8", "FFT_VERSION": "9.0.0"}, "FFT_MAJOR"),
+    ({"FFT_H": "1"}, "FFT_H"),
+])
+def test_version_header_rejects_macro_name_collisions(content, duplicate):
+    config = {"value": "fft.h", "content": content}
+    with pytest.raises(ValueError, match=duplicate):
+        list(PACKAGE.generate_version_header_content(config))

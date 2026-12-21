@@ -144,13 +144,14 @@ def generate_version_header_content(target_conf) -> Iterator[str]:
     yield f'#ifndef {guard_name}'
     yield f'#define {guard_name}'
     yield ''
+    defined = {guard_name}
     for name, value in target_conf['content'].items():
-        if name.endswith('_VERSION'):
-            version_infos = get_cann_version_info(name, value)
-            for version_name, version_value in version_infos:
-                yield f'#define {version_name} {version_value}'
-        else:
-            yield f'#define {name} {value}'
+        entries = get_cann_version_info(name, value) if name.endswith('_VERSION') else [(name, value)]
+        for macro, replacement in entries:
+            if macro in defined:
+                raise ValueError(f"Duplicate version header macro: {macro}")
+            defined.add(macro)
+            yield f'#define {macro} {replacement}'
     yield ''
     yield f'#endif /* {guard_name} */'
     yield ''
