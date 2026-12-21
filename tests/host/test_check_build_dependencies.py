@@ -128,3 +128,22 @@ def test_unreadable_version_does_not_abort_other_dependency_checks(tmp_path):
     assert str(invalid) in result.stderr
     assert "missing_pkg" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_numeric_separators_cannot_raise_installed_version(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "8.4_0.0")
+    result = _run_check(tmp_path, "runtime", ">=8.5")
+    assert result.returncode != 0
+    assert "8.4_0.0" in result.stderr
+
+
+def test_numeric_separators_cannot_raise_upper_bound(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "8.6")
+    result = _run_check(tmp_path, "runtime", "<8.4_0")
+    assert result.returncode != 0
+    assert "<8.4_0" in result.stderr
+
+
+def test_valid_build_suffix_and_zero_padding(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "8.05.0-build1")
+    assert _run_check(tmp_path, "runtime", ">=8.5").returncode == 0

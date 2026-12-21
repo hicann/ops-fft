@@ -74,7 +74,11 @@ def check_build_dep_item(version: str, dep: str) -> bool:
     """检查构建依赖项。"""
 
     def split_version(version: str) -> List[int]:
-        return [int(num) for num in version.split(".")]
+        parts = version.split(".")
+        # int() also accepts Python digit separators, e.g. "4_0" becomes 40.
+        if not all(part.isascii() and part.isdecimal() for part in parts):
+            raise ValueError(f"Invalid numeric version: {version}")
+        return [int(num) for num in parts]
 
     def check_ge() -> bool:
         for req, rel in zip(dep_parts, version_parts):
