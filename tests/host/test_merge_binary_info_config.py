@@ -28,6 +28,16 @@ def _merge(base, update, output):
     )
 
 
+@pytest.mark.parametrize("number", ["1e400", "NaN", "Infinity", "-Infinity"])
+def test_nonfinite_field_keeps_previous_index(tmp_path, number):
+    base, update, output = tmp_path / "base", tmp_path / "update", tmp_path / "merged"
+    base.write_text("{}", encoding="utf-8")
+    update.write_text('{"FFT":{"scale":' + number + '}}', encoding="utf-8")
+    output.write_text("previous", encoding="utf-8")
+    assert _merge(base, update, output).returncode != 0
+    assert output.read_text(encoding="utf-8") == "previous"
+
+
 @pytest.mark.parametrize("which", ["base", "update"])
 @pytest.mark.parametrize("content", [
     '{"FFT": {}, "FFT": {}}',

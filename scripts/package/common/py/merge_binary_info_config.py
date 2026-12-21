@@ -46,8 +46,9 @@ def save_json_file(output_file: str, content):
     if not os.path.exists(output_dir):
         os.makedirs(output_dir, exist_ok=True)
 
+    serialized = json.dumps(content, ensure_ascii=True, indent=2, allow_nan=False)
     with open(output_file, 'w', encoding='utf-8') as file:
-        json.dump(content, file, ensure_ascii=True, indent=2)
+        file.write(serialized)
 
 
 def update_config(base_content, update_content):
