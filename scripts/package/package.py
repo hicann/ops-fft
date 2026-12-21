@@ -426,7 +426,7 @@ def processing_csv_file(release_dir, package_name, chip_name, build_type):
     """
     ret = True
     limit_list = []
-    product = os.path.basename(os.path.dirname(release_dir))
+    product = os.path.basename(os.path.dirname(os.path.abspath(release_dir)))
     limit_path = os.path.join(pkg_utils.TOP_SOURCE_DIR, CONFIG_SCRIPT_PATH, "common/limit.csv")
     if not os.path.exists(limit_path):
         CommLog.cilog_warning("{0} doesn't exist.".format(limit_path))

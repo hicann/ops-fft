@@ -168,6 +168,19 @@ def test_directory_check_uses_xml_or_cli(tmp_path, monkeypatch, xml_check, cli_c
         assert parsed.dir_install_list[0]["value"] == "data*"
 
 
+def test_size_budget_matches_release_directory_with_trailing_separator(tmp_path, monkeypatch):
+    monkeypatch.setattr(PACKAGE, "CONFIG_SCRIPT_PATH", str(tmp_path))
+    config = tmp_path / "common" / "limit.csv"
+    config.parent.mkdir()
+    config.write_text("name,path,a,b,max,chip,product,type\nfft,lib,,,1,soc,product,release\n",
+                      encoding="utf-8")
+    release = tmp_path / "product" / "fft"
+    release.mkdir(parents=True)
+    (release / "lib").write_bytes(b"x" * 1025)
+    for directory in (str(release), f"{release}/"):
+        assert PACKAGE.processing_csv_file(directory, "fft", "soc", "release") == (["lib"], False)
+
+
 def test_size_check_fails_when_subdirectory_cannot_be_scanned(tmp_path, monkeypatch):
     import os
 
