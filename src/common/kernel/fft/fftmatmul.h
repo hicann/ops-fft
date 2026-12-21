@@ -639,6 +639,9 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matm
     int64_t ldc, int32_t tile_M0, int32_t tile_N0, int32_t tile_K0, int32_t step_index, int32_t step_len,
     int64_t per_N0 = 0, bool seq357 = false)
 {
+    if (batch_size <= 0 || M <= 0 || N <= 0 || K <= 0 || tile_M0 < 0 || tile_N0 < 0 || tile_K0 < 0) {
+        return;
+    }
     if (tile_M0 == 0) {
         tile_M0 = 1;
     }
@@ -687,6 +690,9 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matm
     int64_t batch_remain = batch_size % batch_len;
 
     int64_t m_loop = (M + tile_M0 - 1) / tile_M0;
+    if (m_loop == 0) {
+        m_loop = 1;
+    }
     int64_t n_loop = (N + tile_N0 - 1) / tile_N0;
     int64_t k_loop = (K + tile_K0 - 1) / tile_K0;
     int64_t batch_loop = (batch_size + batch_len - 1) / batch_len;
@@ -775,6 +781,7 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matm
 
         if (k_part_len > tile_K0 / 2 && k_part_len < tile_K0)
             k_part_len = MIN(k_part_len, ROUND(tile_K0 / 2, 16));
+        k_part_len += (k_part_len == 0);
 
         for (int32_t k_idx = 0; k_idx < (int32_t)k_loop; k_idx++) {
             if (trans_b) {
