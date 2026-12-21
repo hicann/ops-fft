@@ -93,3 +93,17 @@ def test_internal_whitespace_does_not_alias_an_operator(tmp_path):
     result = run_probe(tmp_path, "fft1_d, rfft 1_d")
     assert result.returncode != 0
     assert "Unknown operator" in result.stdout + result.stderr
+
+
+def test_empty_operator_tree_rejects_default_build(tmp_path):
+    cmake = shutil.which("cmake") or pytest.skip("cmake is required")
+    (tmp_path / "src").mkdir()
+    script = tmp_path / "empty.cmake"
+    script.write_text(
+        f'include("{ROOT.as_posix()}/cmake/init_env.cmake")\n'
+        f'set(CMAKE_SOURCE_DIR "{tmp_path.as_posix()}")\n_discover_operators()\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run([cmake, "-P", str(script)], capture_output=True, check=False)
+    assert result.returncode != 0
+    assert b"No operator CMakeLists.txt" in result.stderr

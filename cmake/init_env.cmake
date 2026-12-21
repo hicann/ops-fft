@@ -82,6 +82,9 @@ macro(_discover_operators)
 
     # 解析用户指定（不强制清空，检查是否已定义）
     if(NOT DEFINED ENABLED_OPERATORS OR "${ENABLED_OPERATORS}" STREQUAL "")
+        if("${OPERATOR_DIRS}" STREQUAL "")
+            message(FATAL_ERROR "No operator CMakeLists.txt found under ${CMAKE_SOURCE_DIR}/src")
+        endif()
         set(BUILD_OPERATORS ${OPERATOR_DIRS})
         message(STATUS "✓ Build: all (${OPERATOR_DIRS})")
     else()
