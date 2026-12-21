@@ -68,3 +68,21 @@ def test_dependency_check_uses_selected_sdk(tmp_path, cmake_source, selected_ver
         assert "runtime version is 8.4.0" in result.stderr
     if cmake_source == "missing":
         assert "missing sdk" in result.stderr
+
+
+@pytest.mark.parametrize("kind", ["build", "run"])
+def test_dependency_expression_is_not_truncated(tmp_path, kind):
+    cmake = shutil.which("cmake") or pytest.skip("CMake is required")
+    script = tmp_path / "deps.cmake"
+    for expr in ('">=8.5" "<9.0"', '">=8.5;<9.0"', '">=8.5,<9.0"'):
+        script.write_text(
+            f'include("{ROOT.as_posix()}/cmake/func.cmake")\n'
+            f'set_package(fft VERSION 9.0.0)\nset_{kind}_dependencies(runtime {expr})\n',
+            encoding="utf-8",
+        )
+        result = subprocess.run([cmake, "-P", str(script)], capture_output=True, check=False)
+        if "," in expr:
+            assert result.returncode == 0, result.stderr
+        else:
+            assert result.returncode != 0
+            assert b"single version expression" in result.stderr
