@@ -30,6 +30,21 @@ def test_expand_wildcard_uses_literal_delivery_directory(tmp_path):
     assert [entry.file_info["value"] for entry in files] == ["expected.so"]
 
 
+def test_package_hash_uses_bounded_reads(monkeypatch):
+    import hashlib
+    import io
+
+    class LimitedReader(io.BytesIO):
+        def read(self, size=-1):
+            assert 0 < size <= 1024 * 1024
+            return super().read(size)
+
+    for data in (b"", b"x" * (2 * 1024 * 1024) + b"tail"):
+        reader = LimitedReader(data)
+        monkeypatch.setattr(PKG_PARSER, "open", lambda *_: reader, raising=False)
+        assert PKG_PARSER.make_hash("file") == hashlib.sha256(data).hexdigest()
+
+
 def _make_config(tmp_path: Path, default_arch: str) -> Path:
     arch_tag = f"\n            <default_arch>{default_arch}</default_arch>" if default_arch else ""
     cfg = tmp_path / f"package_{default_arch or 'none'}.xml"

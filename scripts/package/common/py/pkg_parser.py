@@ -595,7 +595,8 @@ def make_hash(filepath: str) -> str:
     """计算文件的hash(sha256)值。"""
     sha256_hash = hashlib.sha256()
     with open(filepath, "rb") as file:
-        sha256_hash.update(file.read())
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            sha256_hash.update(chunk)
 
     return sha256_hash.hexdigest()
 
