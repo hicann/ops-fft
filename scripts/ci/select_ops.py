@@ -34,7 +34,7 @@ BUILD_TEST_FILES = {
 }
 BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "version.cmake"}
 BUILD_SYSTEM_PREFIXES = ("cmake/", "include/", "third_party/")
-HARMLESS_PREFIXES = ("docs/", "tests/host/", "tests/python/", "tests/scripts/")
+HARMLESS_PREFIXES = ("docs/", "tests/host/", "tests/python/", "tests/scripts/", "tests/ci/")
 HARMLESS_FILES = {"tests/conftest.py"}
 HARMLESS_SUFFIXES = (".md", ".yaml", ".txt", ".in")
 
