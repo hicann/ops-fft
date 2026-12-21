@@ -81,6 +81,9 @@ def main():
 
     packages = set()
     for package in args.deps[::2]:
+        if "=" in package:
+            logging.error("Invalid dependency name: %s", package)
+            return False
         if package in packages:
             logging.error("Duplicate dependency: %s", package)
             return False

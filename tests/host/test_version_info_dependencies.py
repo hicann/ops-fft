@@ -17,6 +17,19 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/generate_version_info.py"
 
 
+def test_dependency_key_cannot_contain_assignment_delimiter(tmp_path):
+    output = tmp_path / "version.info"
+    output.write_text("previous", encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--output", str(output), "9.0.0", "runtime=extra", ">=8.5"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert output.read_text(encoding="utf-8") == "previous"
+
+
 @pytest.mark.parametrize("version", [">=8.5", ">=8.6"])
 def test_duplicate_dependency_preserves_version_info(tmp_path, version):
     output = tmp_path / "version.info"
