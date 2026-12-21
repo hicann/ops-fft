@@ -324,7 +324,7 @@ def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
     expr_buffer.write(f'({major} * 10000000) + ({minor} * 100000) + ({patch} * 1000)')
 
     # 处理正式版本（无预发布部分）
-    if not pre_release:
+    if pre_release is None:
         expr_buffer.write(')')
         yield f'{package_name}_PRERELEASE', '""'
         yield f'{package_name}_VERSION_NUM', expr_buffer.getvalue()

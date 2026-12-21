@@ -71,6 +71,14 @@ def test_os_arch_rejects_whitespace(value):
         parse_os_arch(value)
 
 
+@pytest.mark.parametrize("version", ["9.0.0-", "9.0.0.", "9.0.0-+123"])
+def test_version_header_rejects_empty_prerelease(version):
+    from common.py.pkg_parser import IllegalVersionDir, render_semver
+
+    with pytest.raises(IllegalVersionDir):
+        dict(render_semver("FFT", version))
+
+
 @pytest.mark.parametrize("version", ["9.0.100", "9.100.0", "9.1.101-rc.1"])
 def test_version_header_rejects_overlapping_numeric_fields(version):
     from common.py.pkg_parser import IllegalVersionDir, render_semver
