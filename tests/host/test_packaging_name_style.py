@@ -81,3 +81,22 @@ def test_cli_package_style_and_existing_controls(additional, style, expected, mo
 def test_size_check_flag_enables_the_repack_gate(monkeypatch, options, expected):
     monkeypatch.setattr(sys, "argv", ["package.py", *options])
     assert PACKAGE.args_parse().check_size == expected
+
+
+def test_makeself_keeps_quoted_archive_arguments(tmp_path):
+    import shutil
+    import subprocess
+
+    cmake = shutil.which("cmake") or pytest.skip("CMake is required")
+    script = (ROOT / "cmake/makeself_built_in.cmake").read_text(encoding="utf-8")
+    section = script.split("# makeself打包", 1)[1].split("execute_process(", 1)[0]
+    (tmp_path / "makeself.txt").write_text(
+        "--cleanup 'clean dir/tool' 'cann demo.run' 'package label'", encoding="utf-8"
+    )
+    probe = tmp_path / "args.cmake"
+    probe.write_text(
+        'set(CPACK_CMAKE_BINARY_DIR "${CMAKE_CURRENT_LIST_DIR}")\nset(STAGING_DIR stage)\n'
+        + section + '\nmessage("ARGS=${makeself_param_string}")\n', encoding="utf-8"
+    )
+    result = subprocess.run([cmake, "-P", str(probe)], capture_output=True, check=True)
+    assert b"ARGS=--cleanup;clean dir/tool;stage;cann demo.run;package label" in result.stderr

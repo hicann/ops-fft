@@ -95,16 +95,18 @@ if(EXISTS ${OPS_FFT_VERSION_H})
 endif()
 
 # makeself打包
-file(STRINGS ${CPACK_CMAKE_BINARY_DIR}/makeself.txt script_output)
-string(REPLACE " " ";" makeself_param_string "${script_output}")
-string(REGEX MATCH "cann.*\\.run" package_name "${makeself_param_string}")
-# 包名兜底校验（issue #243）：makeself.txt 格式变化时匹配可能为空，空包名会使
-# 后续 mv 源路径非法且流程以成功状态收尾
-if(NOT package_name)
-    message(FATAL_ERROR "package name not found in makeself.txt (regex 'cann.*\\.run' matched nothing)")
+file(READ "${CPACK_CMAKE_BINARY_DIR}/makeself.txt" script_output)
+# package.py emits shell-quoted arguments, ending in the archive name and label.
+separate_arguments(makeself_param_string UNIX_COMMAND "${script_output}")
+list(LENGTH makeself_param_string LIST_LENGTH)
+if(LIST_LENGTH LESS 2)
+    message(FATAL_ERROR "Missing archive name or label in makeself.txt")
+endif()
+list(GET makeself_param_string -2 package_name)
+if(NOT package_name MATCHES "^cann[^/]*[.]run$")
+    message(FATAL_ERROR "Invalid archive name in makeself.txt: ${package_name}")
 endif()
 
-list(LENGTH makeself_param_string LIST_LENGTH)
 math(EXPR INSERT_INDEX "${LIST_LENGTH} - 2")
 list(INSERT makeself_param_string ${INSERT_INDEX} "${STAGING_DIR}")
 
