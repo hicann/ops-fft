@@ -89,6 +89,18 @@ def test_version_header_rejects_overlapping_numeric_fields(version):
     assert fields["FFT_MINOR"] == fields["FFT_PATCH"] == "99"
 
 
+def test_feature_validation_includes_unrestricted_directories():
+    from common.py.filelist import FileItem, check_features_in_filelist
+
+    directory = FileItem("fft", "mkdir", "NA", "lib", "N", "755", "root", "all",
+                         [], set(), "N", "N", "NA", "NA", [], set(), True)
+    library = directory._replace(operation="copy", relative_install_path="lib/fft.so",
+                                 feature={"fft"}, is_dir=False)
+    assert not check_features_in_filelist({"fft", "comm"}, [directory, library])
+    other = directory._replace(feature={"other"})
+    assert check_features_in_filelist({"fft", "comm"}, [other, library]) == {"lib"}
+
+
 @pytest.mark.parametrize("empty_file", [True, False])
 def test_size_check_handles_missing_csv_content(tmp_path, monkeypatch, empty_file):
     monkeypatch.setattr(PACKAGE, "CONFIG_SCRIPT_PATH", str(tmp_path))

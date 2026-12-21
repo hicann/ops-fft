@@ -18,7 +18,7 @@ from enum import IntEnum
 from collections import Counter
 from functools import partial
 from itertools import chain, repeat
-from operator import and_, attrgetter, contains, itemgetter, lt, methodcaller, ne, not_
+from operator import attrgetter, contains, itemgetter, lt, methodcaller, ne, not_
 from typing import Callable, Iterator, List, NamedTuple, Set, Tuple
 
 from .utils.pkg_utils import (TOP_DIR, FilelistError, GenerateFilelistError,
@@ -283,7 +283,7 @@ def check_features_in_filelist(features: Set[str], filelist: FileList) -> Set[st
             # 过滤指定features的file_item
             partial(
                 filter,
-                pipe(attrgetter('feature'), partial(and_, features), bool)
+                lambda item: not item.feature or bool(item.feature & features)
             ),
             list,
             get_missing_dir_set,
