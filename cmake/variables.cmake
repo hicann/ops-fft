@@ -13,9 +13,10 @@
 set(PKG_NAME "ops_fft")
 
 # 架构检测
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _fft_processor)
+if(_fft_processor MATCHES "x86_64|amd64")
     set(ARCH x86_64)
-elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|arm")
+elseif(_fft_processor MATCHES "aarch64|arm64|arm")
     set(ARCH aarch64)
 else()
     message(WARNING "Unknown architecture: ${CMAKE_SYSTEM_PROCESSOR}")

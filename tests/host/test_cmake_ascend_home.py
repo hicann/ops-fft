@@ -56,3 +56,19 @@ def test_ascend_home_is_a_directory(tmp_path, kind):
         assert result.returncode != 0
         assert "ASCEND_HOME_PATH" in result.stderr
         assert "FFT_ENV_READY" not in result.stdout
+
+
+@pytest.mark.parametrize("processor,expected", [
+    ("ARM64", "aarch64"), ("AARCH64", "aarch64"), ("arm64", "aarch64"), ("AMD64", "x86_64"),
+])
+def test_package_architecture_ignores_processor_case(tmp_path, processor, expected):
+    cmake = shutil.which("cmake") or pytest.skip("CMake is required")
+    script = tmp_path / "arch.cmake"
+    script.write_text(
+        f'set(CMAKE_SYSTEM_PROCESSOR "{processor}")\n'
+        f'include("{ROOT.as_posix()}/cmake/variables.cmake")\n'
+        'message("ARCH_RESULT=${ARCH}")\n', encoding="utf-8"
+    )
+    result = subprocess.run([cmake, "-P", str(script)], capture_output=True, check=True)
+    assert f"ARCH_RESULT={expected}".encode() in result.stderr
+    assert b"Unknown architecture" not in result.stderr
