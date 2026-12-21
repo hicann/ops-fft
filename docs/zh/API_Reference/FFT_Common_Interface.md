@@ -330,7 +330,7 @@ const char* aclfftGetErrorString(aclfftResult result);
 | `ACLFFT_INVALID_TYPE` | 3 | 变换类型不匹配（如 Plan 类型与 Exec 接口不一致）。 |
 | `ACLFFT_INVALID_VALUE` | 4 | 无效参数（如空指针、`dimType` 非法）。 |
 | `ACLFFT_INTERNAL_ERROR` | 5 | 驱动或内部库错误。 |
-| `ACLFFT_EXEC_FAILED` | 6 | NPU 执行失败（含当前 SoC 不支持该算子路径）。 |
+| `ACLFFT_EXEC_FAILED` | 6 | NPU 执行失败（例如 1D C2C 执行入口不支持当前 SoC）。若分发层找不到对应执行入口，则返回 `ACLFFT_NOT_IMPLEMENTED`。 |
 | `ACLFFT_SETUP_FAILED` | 7 | 保留，当前未使用。 |
 | `ACLFFT_INVALID_SIZE` | 8 | 无效变换尺寸（如 `nx`/`batch` ≤ 0，或 `fftSize` 超出支持的取值范围）。 |
 | `ACLFFT_UNALIGNED_DATA` | 9 | 保留，当前未使用。 |
