@@ -836,9 +836,9 @@ def trans_to_stream(item: Any) -> Iterator[Any]:
 
 def need_dereference(file_info: FileInfo) -> bool:
     """是否需要解引用。"""
-    if 'dereference' in file_info:
-        return True
-    return False
+    if 'dereference' not in file_info:
+        return False
+    return str(file_info['dereference']).strip().lower() not in ('false', '0', 'no', 'off')
 
 
 def need_expand(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], str]) -> bool:

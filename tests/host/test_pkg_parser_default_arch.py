@@ -66,6 +66,19 @@ def _make_config(tmp_path: Path, default_arch: str) -> Path:
     return cfg
 
 
+def test_explicit_false_preserves_directory_link(tmp_path, monkeypatch):
+    target = str(tmp_path)
+    monkeypatch.setattr(PKG_PARSER.os.path, "islink", lambda path: path == target)
+
+    def expand(info):
+        return PKG_PARSER.need_expand(info, lambda _: target)
+
+    assert not expand({})
+    assert expand({"dereference": "true"})
+    assert not expand({"dereference": "false"})
+    assert not expand({"dereference": "0"})
+
+
 def test_default_arch_derives_target_env_when_os_arch_empty(tmp_path):
     pkg_attr = {"default_arch": "x86_64"}
     env = PKG_PARSER.parse_env_dict("", pkg_attr, "9.0.0", "cann", "20260101")
