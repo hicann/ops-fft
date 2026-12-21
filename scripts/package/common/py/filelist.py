@@ -173,7 +173,7 @@ def get_missing_dir_set(filelist: FileList) -> Set[str]:
                 pipe(
                     partial(
                         filter,
-                        partial(is_specific_operations, operations={'copy', 'copy_entity'}),
+                        partial(is_specific_operations, operations={'copy', 'copy_entity', 'move'}),
                     ),
                     partial(map, attrgetter('relative_install_path')),
                     partial(filter, is_relative_install_path),

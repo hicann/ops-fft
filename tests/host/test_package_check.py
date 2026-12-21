@@ -50,6 +50,16 @@ def test_version_header_uses_valid_macro_name(filename, guard):
     assert lines[-2] == f"#endif /* {guard} */"
 
 
+def test_move_requires_destination_directory():
+    from common.py.filelist import FileItem, get_missing_dir_set
+
+    item = FileItem("fft", "move", "src/lib.so", "lib/fft.so", "N", "755", "root", "all",
+                    [], set(), "N", "N", "NA", "NA", [], set(), False)
+    assert get_missing_dir_set([item]) == {"lib"}
+    directory = item._replace(operation="mkdir", relative_install_path="lib", is_dir=True)
+    assert get_missing_dir_set([directory, item]) == set()
+
+
 def test_repack_without_options_drops_previous_installer_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
     (tmp_path / "build").mkdir()
