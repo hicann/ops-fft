@@ -141,6 +141,69 @@ void CheckConfig(int i, int64_t fftN, int64_t batch, int parity, bool emptyTable
     std::sort(alloced.begin(), alloced.end()); std::sort(freed.begin(), freed.end());
     if (alloced != freed) Fail(i, "freed set != allocated set (leak/double-free, #235)");
 }
+
+int64_t ExpectedMaxChunk(int64_t fftN, int64_t batch, int64_t maxFloat)
+{
+    int64_t chunk = (maxFloat + fftN - 1) / fftN;
+    if (chunk <= 0) chunk = 1;
+    const int64_t loop = (batch + chunk - 1) / chunk;
+    const int64_t rem = batch % chunk;
+    if (loop == 1 && rem > 0) chunk = rem;
+    if (fftN > maxFloat * RADIX_LEN_FIVE_NUM) chunk = batch;
+    return chunk;
+}
+
+void CheckWorkspaceChunkContract()
+{
+    // even R2C/C2R kernel uses max_floats = 1<<22 and falls back to full batch only above 5<<21.
+    // fftN=10,485,936 is valid mix input (2^4*3^6*29*31); kernel chunks it 1 batch at a time.
+    constexpr int64_t fftN = 10485936;
+    std::vector<int64_t> radix;
+    if (fftN >= N_FFT_C2C_MAX) InitMixRadixLong(fftN, radix); else InitMixRadixShort(fftN, radix);
+    if (!IsMixRadixValid(radix, fftN)) { Fail(200, "threshold probe radix invalid"); return; }
+    int64_t wi1 = 0, wo1 = 0, ws1 = 0, wc1 = 0, wa1 = 0;
+    int64_t wi100 = 0, wo100 = 0, ws100 = 0, wc100 = 0, wa100 = 0;
+    InitMixRadixParam(0, fftN, 1, radix, wi1, wo1, ws1, wc1, wa1);
+    InitMixRadixParam(0, fftN, 100, radix, wi100, wo100, ws100, wc100, wa100);
+    if (wi100 != wi1 || wo100 != wo1) Fail(201, "even-real full-batch fallback threshold too low");
+    if (wc100 != wc1) Fail(202, "wsC2c must be sized by max chunk, not full batch");
+
+    // Small mix size: BuildMixFftHostData path must also size wsC2c by the max chunk.
+    constexpr int64_t smallFftN = 3000;
+    constexpr int64_t smallBatch = 10000;
+    std::vector<int64_t> smallRadix;
+    std::vector<float> dftHost, twHost;
+    std::vector<int32_t> radixListHost;
+    int64_t sIn = 0, sOut = 0, sSync = 0, sC2c = 0, sAux = 0, sLen = 0;
+    if (FftMixHostCommon::BuildMixFftHostData(smallFftN, smallBatch, 0, true, "chunk-test", smallRadix,
+                                              dftHost, twHost, radixListHost, sIn, sOut, sSync, sC2c,
+                                              sAux, sLen) != ACL_SUCCESS) {
+        Fail(203, "small chunk probe build rejected");
+    } else {
+        const int64_t chunk = ExpectedMaxChunk(smallFftN, smallBatch, L2_CACHE_MAX_FLOAT_22);
+        const int64_t expC2c = ROUND_UP(8LL * smallFftN * chunk, 32);
+        if (sC2c != expC2c) Fail(204, "wsC2c does not match max chunk");
+        if (sIn <= 0 || sOut <= 0) Fail(205, "small chunk workspace non-positive");
+    }
+}
+
+void CheckC2CChunkContract()
+{
+    // C2C mix kernels use max_floats = 1<<21; host must use the same chunking.
+    constexpr int64_t fftN = 1536;
+    constexpr int64_t batch = 10000;
+    std::vector<int64_t> radix;
+    InitMixRadixShort(fftN, radix);
+    if (!IsMixRadixValid(radix, fftN)) { Fail(210, "c2c chunk probe radix invalid"); return; }
+    const int64_t chunk = ExpectedMaxChunk(fftN, batch, L2_CACHE_MAX_FLOAT_21);
+    int64_t wi = 0, wo = 0, ws = 0, wc = 0, wa = 0;
+    int64_t ri = 0, ro = 0, rs = 0, rc = 0, ra = 0;
+    InitMixRadixParam(0, fftN, batch, radix, wi, wo, ws, wc, wa, L2_CACHE_MAX_FLOAT_21);
+    InitMixRadixParam(0, fftN, chunk, radix, ri, ro, rs, rc, ra, L2_CACHE_MAX_FLOAT_21);
+    if (wi != ri || wo != ro) Fail(211, "c2c mix workspace not chunk-sized by 1<<21");
+    const int64_t expC2c = ROUND_UP(8LL * fftN * chunk, 32);
+    if (wc != rc || wc != expC2c) Fail(212, "c2c mix wsC2c not chunk-sized");
+}
 }  // namespace
 
 int main()
@@ -178,6 +241,8 @@ int main()
     if (FftMixHostCommon::ResolveMixCoreNum(0, 5) != 1 || FftMixHostCommon::ResolveMixCoreNum(64, 5) != 5
         || FftMixHostCommon::ResolveMixCoreNum(64, 100) != 20 || FftMixHostCommon::ResolveMixCoreNum(2, 0) != 1)
         Fail(140, "ResolveMixCoreNum mapping");
+    CheckWorkspaceChunkContract();
+    CheckC2CChunkContract();
     if (g_fail != 0) return 1;
     std::printf("mix-radix h2d sizing contract: OK\n");
     return 0;

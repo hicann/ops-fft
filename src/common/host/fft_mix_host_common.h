@@ -89,7 +89,8 @@ inline aclError BuildMixFftHostData(int64_t fftN, int64_t batchSize, int64_t par
     radixListHost.assign(radixVec.begin(), radixVec.end());
 
     // 6. Workspace
-    InitMixRadixParam(parity, fftN, batchSize, radixVec, wsIn, wsOut, wsSync, wsC2c, wsAux);
+    const int64_t maxFloat = (parity == 0) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
+    InitMixRadixParam(parity, fftN, batchSize, radixVec, wsIn, wsOut, wsSync, wsC2c, wsAux, maxFloat);
     return ACL_SUCCESS;
 }
 

@@ -116,8 +116,9 @@ static aclError BuildFft1DMixHostData(int64_t fftN, int64_t batchSize, bool forw
     radixListHost.assign(radixVec.begin(), radixVec.end());
 
     // 5. Workspace
+    // C2C mix 的 AIC/AIV 内核均按 max_floats = 1 << 21 分批。
     int64_t parity = 0;
-    InitMixRadixParam(parity, fftN, batchSize, radixVec, wsIn, wsOut, wsSync, wsC2c, wsAux);
+    InitMixRadixParam(parity, fftN, batchSize, radixVec, wsIn, wsOut, wsSync, wsC2c, wsAux, L2_CACHE_MAX_FLOAT_21);
     return ACL_SUCCESS;
 }
 

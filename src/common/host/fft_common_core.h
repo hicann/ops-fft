@@ -507,14 +507,17 @@ inline void GenTwMatrix(int64_t fftN, const std::vector<int64_t>& radixVec, floa
 
 inline void InitMixRadixParam(
     int64_t parity, int64_t fftN, int64_t batchSize, std::vector<int64_t>& radixVec, int64_t& wsIn, int64_t& wsOut,
-    int64_t& wsSync, int64_t& wsC2c, int64_t& wsAux)
+    int64_t& wsSync, int64_t& wsC2c, int64_t& wsAux, int64_t maxFloat = 0)
 {
     if (fftN == 0)
         fftN = 1;
     int64_t n = fftN, stepLen = (int64_t)radixVec.size();
-    // Even R2C/C2R kernels unconditionally pass max_floats = 1 << 22 for all fftN;
-    // keep the 5 * 2^21 full-batch fallback so C2C mix (1 << 21, parity == 0) is also covered.
-    int64_t maxFloat = (parity == 0) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
+    // even R2C/C2R kernels unconditionally pass max_floats = 1 << 22; odd R2C/C2R and
+    // C2C mix kernels use 1 << 21. Callers pass the matching maxFloat explicitly; keep
+    // the legacy parity-based default when maxFloat is omitted.
+    if (maxFloat <= 0) {
+        maxFloat = (parity == 0) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
+    }
     int64_t batchPartLen = (maxFloat + fftN - 1) / fftN;
     if (batchPartLen == 0)
         batchPartLen = 1;
@@ -522,7 +525,7 @@ inline void InitMixRadixParam(
     int64_t batchRemain = batchSize % batchPartLen;
     if (batchLoop == 1 && batchRemain > 0)
         batchPartLen = batchRemain;
-    if (n > L2_CACHE_MAX_FLOAT_21 * RADIX_LEN_FIVE_NUM)
+    if (n > maxFloat * RADIX_LEN_FIVE_NUM)
         batchPartLen = batchSize;
     constexpr int64_t kFloatBytes = static_cast<int64_t>(sizeof(float));
     int64_t tmpWsMax = (stepLen == 1) ? 0 : batchPartLen * 2 * fftN * kFloatBytes;
@@ -555,7 +558,8 @@ inline void InitMixRadixParam(
     wsIn = ROUND_UP(TWO_MUL * tmpWsMax, ROUND_32);
     wsOut = ROUND_UP(TWO_MUL * tmpWsMax, ROUND_32);
     wsSync = ROUND_UP(tmpWsSync, ROUND_32);
-    wsC2c = ROUND_UP(kFloatBytes * 2 * fftN * batchSize, ROUND_32);
+    // c2c_output 在每个 kernel batch 分块内复用，按最大分块 batchPartLen 分配即可。
+    wsC2c = ROUND_UP(kFloatBytes * 2 * fftN * batchPartLen, ROUND_32);
     wsAux = AUXILSIZE;
 }
 
