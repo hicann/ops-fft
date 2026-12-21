@@ -524,10 +524,12 @@ def extract_element_attrib(ele: ET.Element) -> Dict:
 
 def extract_generate_info_content(generate_info_ele: ET.Element, env_dict: EnvDict) -> Dict:
     """提取生成信息内容。"""
-    file_content = {
-        sub_item.tag: replace_env(env_dict, sub_item.text)
-        for sub_item in list(generate_info_ele)
-    }
+    file_content = {}
+    for sub_item in generate_info_ele:
+        value = replace_env(env_dict, sub_item.text)
+        if sub_item.tag in file_content and file_content[sub_item.tag] != value:
+            raise PackageError(f"Conflicting generate_info values for {sub_item.tag}")
+        file_content[sub_item.tag] = value
     return {
         'content': file_content
     }

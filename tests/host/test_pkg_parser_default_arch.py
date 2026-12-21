@@ -141,6 +141,19 @@ def test_missing_both_keeps_placeholder_target_env(tmp_path):
     assert env["TARGET_ENV"] == "$(TARGET_ENV)"
 
 
+def test_generated_fields_reject_conflicting_xml_values():
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    node = ET.fromstring("<generate_info><abi>1</abi><abi>2</abi></generate_info>")
+    with pytest.raises(PKG_PARSER.PackageError, match="abi"):
+        PKG_PARSER.extract_generate_info_content(node, {})
+    node[1].text = "$(ABI)"
+    result = PKG_PARSER.extract_generate_info_content(node, {"ABI": "1"})
+    assert result["content"] == {"abi": "1"}
+
+
 def test_read_version_info_rejects_misidentified_fields(tmp_path):
     import pytest
 
