@@ -1106,7 +1106,7 @@ def read_version_info(delivery_dir: str, package_attr: PackageAttr) -> Tuple[str
     if not os.path.isfile(version_path):
         raise VersionInfoNotExist(version_path)
 
-    with open(version_path, 'r') as file:
+    with open(version_path, 'r', encoding='utf-8-sig') as file:
         line1 = file.readline().strip()
         line2 = file.readline().strip()
     version_key, _, version = line1.partition("=")

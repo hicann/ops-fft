@@ -154,6 +154,13 @@ def test_generated_fields_reject_conflicting_xml_values():
     assert result["content"] == {"abi": "1"}
 
 
+def test_read_version_info_with_utf8_bom(tmp_path):
+    info = tmp_path / "version.info"
+    info.write_text("Version=9.0.0\nversion_dir=cann\n", encoding="utf-8-sig")
+    attrs = {"install_script": "script/install.sh"}
+    assert PKG_PARSER.read_version_info(str(tmp_path), attrs) == ("9.0.0", "cann")
+
+
 def test_read_version_info_rejects_misidentified_fields(tmp_path):
     import pytest
 
