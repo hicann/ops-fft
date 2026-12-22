@@ -168,6 +168,22 @@ def test_directory_check_uses_xml_or_cli(tmp_path, monkeypatch, xml_check, cli_c
         assert parsed.dir_install_list[0]["value"] == "data*"
 
 
+@pytest.mark.parametrize("entry", ["./lib", "lib//", "lib/./fft.so"])
+def test_size_manifest_matches_equivalent_relative_paths(tmp_path, monkeypatch, entry):
+    monkeypatch.setattr(PACKAGE, "CONFIG_SCRIPT_PATH", str(tmp_path))
+    config = tmp_path / "common" / "limit.csv"
+    config.parent.mkdir()
+    config.write_text(f"name,path,a,b,max,chip,product,type\nfft,{entry},,,1,soc,product,release\n",
+                      encoding="utf-8")
+    release = tmp_path / "product" / "fft"
+    (release / "lib").mkdir(parents=True)
+    (release / "lib" / "fft.so").write_bytes(b"x")
+    paths, ok = PACKAGE.processing_csv_file(str(release), "fft", "soc", "release")
+    assert ok and PACKAGE.check_add_dir(str(release), str(release), paths)
+    (release / "extra.so").touch()
+    assert not PACKAGE.check_add_dir(str(release), str(release), paths)
+
+
 def test_size_budget_matches_release_directory_with_trailing_separator(tmp_path, monkeypatch):
     monkeypatch.setattr(PACKAGE, "CONFIG_SCRIPT_PATH", str(tmp_path))
     config = tmp_path / "common" / "limit.csv"

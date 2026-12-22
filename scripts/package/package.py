@@ -455,10 +455,7 @@ def processing_csv_file(release_dir, package_name, chip_name, build_type):
                 if not data[1].strip():
                     CommLog.cilog_warning("Skipping limit.csv row with empty path.")
                     continue
-                if data[1].endswith("/"):
-                    limit_list.append(data[1][:-1])
-                else:
-                    limit_list.append(data[1])
+                limit_list.append(os.path.normpath(data[1]).replace(os.sep, "/"))
                 res = checksum_value(data, release_dir)
                 if not res:
                     ret = False
