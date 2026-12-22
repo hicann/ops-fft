@@ -27,6 +27,7 @@ selected = set(sys.argv[1:])
 print(",".join(sorted(expand_deps(selected, discover_ops(Path("."))))))
 PY
 ) || exit $?
+BUILD_OPS=${BUILD_OPS%$'\r'}
 if [ -z "${BUILD_OPS}" ]; then
     echo "[ERROR] No operator available to build for: $*" >&2
     exit 2
@@ -57,6 +58,7 @@ esac
 npu_query_status=0
 NPU_ARCH=$(cmake -DSOC_NAME="${ASCEND_SOC}" -P "${ROOT_PATH}/cmake/soc_map.cmake" \
     2>/dev/null | tail -n 1) || npu_query_status=$?
+NPU_ARCH=${NPU_ARCH%$'\r'}
 if [ "${npu_query_status}" -ne 0 ]; then
     echo "[ERROR] cmake failed to query the SoC arch mapping (is cmake installed and working?)" >&2
     exit 1
@@ -110,6 +112,7 @@ for op in "$@"; do
         continue
     fi
     filter=$(suite_filter "${op}")
+    filter=${filter%$'\r'}
     # The zero-match guard in all_tests.cpp fails the run, so a stale or
     # mis-normalised filter cannot silently report success.
     echo "==== ${op}: OPS_FFT_TEST_FILTER=${filter} ===="

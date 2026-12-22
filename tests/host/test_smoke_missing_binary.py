@@ -67,3 +67,45 @@ def test_missing_binary_requires_all_selected_skips(tmp_path, skips, expected):
         assert "Expected test executable is missing" in run.stderr
     else:
         assert "skip execution" in run.stdout
+
+
+@pytest.mark.parametrize("ending", [b"\\r", b"\\r\\n"])
+def test_smoke_crlf_command_output(tmp_path, ending):
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash is required")
+    script = Path("scripts/ci/smoke_suite.sh")
+    (tmp_path / script.parent).mkdir(parents=True)
+    shutil.copyfile(ROOT / script, tmp_path / script)
+    commands = {
+        "cmake": (
+            b'case "$1" in\n'
+            b'  -DSOC_NAME=*) printf "dav-3510\\r\\n" ;;\n'
+            b'  -S) printf "%s\\n" "$@" > arguments ;;\n'
+            b'  --build) exit 0 ;;\n'
+            b'esac\n'
+        ),
+        "python-crlf": (
+            b'if grep -q expand_deps; then printf "fft1_d\\r\\n"; '
+            b'else printf "Fft1DApiIntegration\\r\\n"; fi\n'
+        ),
+        "build/tests/all_ops_test": b'printf "%s" "$OPS_FFT_TEST_FILTER" > suite\n',
+    }
+    for name, body in commands.items():
+        executable = tmp_path / name
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        executable.write_bytes(b"#!/bin/bash\n" + body.replace(b"\\r\\n", ending))
+        executable.chmod(0o755)
+    subprocess.run(
+        [bash, script.as_posix(), "fft1_d"],
+        cwd=tmp_path,
+        env=dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ["PATH"],
+                 SOC_VERSION="ascend950", DEVICE_ID="0", PYTHON_BIN="python-crlf",
+                 ASCEND_HOME_PATH=str(tmp_path), SMOKE_TEST_TIMEOUT_SECONDS="30"),
+        timeout=20,
+        check=True,
+    )
+    args = (tmp_path / "arguments").read_bytes().split(b"\n")
+    assert b"-DENABLED_OPERATORS=fft1_d" in args
+    assert b"-DASCEND_NPU_ARCH=dav-3510" in args
+    assert (tmp_path / "suite").read_bytes() == b"Fft1DApiIntegration"
