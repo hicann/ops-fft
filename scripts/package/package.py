@@ -319,7 +319,16 @@ def execute_repack_process(xml_config: XmlConfig,
     release_dir = os.path.join(
         delivery_dir, xml_config.default_config.get('name', 'default'))
     # 生成自定义文件
-    for item in xml_config.generate_infos:
+    generated = xml_config.generate_infos
+    targets = {}
+    for item in generated:
+        path = os.path.normcase(os.path.abspath(os.path.join(TOP_DIR, "build", item["value"])))
+        signature = (item.get("generator", "info"), item["content"])
+        if targets.setdefault(path, signature) != signature:
+            CommLog.cilog_error("Conflicting generated file: %s", path)
+            return FAIL
+
+    for item in generated:
         if generate_customized_file(item, package_option.ext_name):
             return FAIL
 

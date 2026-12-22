@@ -69,6 +69,25 @@ def test_move_requires_destination_directory():
     assert get_missing_dir_set([directory, item]) == set()
 
 
+def test_conflicting_generated_files_leave_existing_output_intact(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    build = tmp_path / "build"
+    build.mkdir()
+    output = build / "fft.info"
+    output.write_bytes(b"previous")
+    items = [{"value": "fft.info", "content": {"arch": "arm"}},
+             {"value": "./fft.info", "content": {"arch": "x86"}}]
+    config = SimpleNamespace(default_config={}, generate_infos=items)
+    args = SimpleNamespace(check_size="False", pkg_output_dir="")
+    monkeypatch.setattr(PACKAGE, "get_compress_cmd", lambda *_: "fft.run")
+    option = SimpleNamespace(ext_name="")
+    result = PACKAGE.execute_repack_process(config, str(tmp_path), args, None, option)
+    assert result == PACKAGE.FAIL
+    assert output.read_bytes() == b"previous"
+
+
 def test_repack_without_options_drops_previous_installer_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
     (tmp_path / "build").mkdir()
