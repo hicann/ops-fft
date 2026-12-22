@@ -86,3 +86,22 @@ def test_dependency_expression_is_not_truncated(tmp_path, kind):
         else:
             assert result.returncode != 0
             assert b"single version expression" in result.stderr
+
+
+@pytest.mark.parametrize("declaration", [
+    "set_package(fft VERSION 9.0 VERSION 8.0)",
+    "set_package(fft VERSION 9.0 EXTRA 8.0)",
+    "set_package(fft VERSION 9.0)\nset_build_dependencies(runtime 8.5)\nset_package(fft VERSION 8.0)",
+])
+def test_ambiguous_package_declarations_fail(tmp_path, declaration):
+    cmake = shutil.which("cmake") or pytest.skip("CMake required")
+    script = tmp_path / "package.cmake"
+    script.write_text(
+        f'include("{ROOT.as_posix()}/cmake/func.cmake")\n{declaration}\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [cmake, "-P", str(script)], capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "set_package" in result.stderr
