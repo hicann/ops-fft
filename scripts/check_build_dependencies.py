@@ -29,7 +29,10 @@ class Receiver(NamedTuple):
 def parse_version_line(line: str) -> str:
     """解析版本行。"""
     version = line.strip().split("=", maxsplit=1)[1]
-    return version.split("-")[0]
+    release, separator, suffix = version.partition("-")
+    if separator and not suffix.strip():
+        raise ValueError("empty build suffix")
+    return release
 
 
 def _find_version_line(filepath: str) -> Optional[str]:
@@ -65,7 +68,11 @@ def read_pkg_version(
         )
         return None
 
-    version = parse_version_line(raw_line).strip()
+    try:
+        version = parse_version_line(raw_line).strip()
+    except ValueError as error:
+        recv.err_msgs.append(f"Invalid version in {filepath}: {error}")
+        return None
     if not version:
         recv.err_msgs.append(
             f"The version field is empty in {filepath} in read_pkg_version!"

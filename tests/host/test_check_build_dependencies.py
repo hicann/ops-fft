@@ -169,3 +169,13 @@ def test_numeric_separators_cannot_raise_upper_bound(tmp_path):
 def test_valid_build_suffix_and_zero_padding(tmp_path):
     _write_pkg_version(tmp_path, "runtime", "8.05.0-build1")
     assert _run_check(tmp_path, "runtime", ">=8.5").returncode == 0
+
+
+def test_empty_build_suffix_reports_file_and_continues(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "9.0-")
+    result = _run_check(tmp_path, "runtime", ">=8.5", "missing_pkg", "1.0")
+    assert result.returncode != 0
+    assert "runtime" in result.stderr and "version.info" in result.stderr
+    assert "empty build suffix" in result.stderr
+    assert "missing_pkg" in result.stderr
+    assert "Traceback" not in result.stderr
