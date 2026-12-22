@@ -80,7 +80,10 @@ def main():
             return False
 
     packages = set()
-    for package in args.deps[::2]:
+    for package, constraint in zip(args.deps[::2], args.deps[1::2]):
+        if any(not clause.strip() for clause in constraint.split(",")):
+            logging.error("Empty version constraint for dependency: %s", package)
+            return False
         if "=" in package:
             logging.error("Invalid dependency name: %s", package)
             return False

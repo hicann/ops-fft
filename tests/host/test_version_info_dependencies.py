@@ -44,3 +44,16 @@ def test_duplicate_dependency_preserves_version_info(tmp_path, version):
     assert result.returncode != 0
     assert "runtime" in result.stderr
     assert output.read_text(encoding="utf-8") == "Version=9.0.0"
+
+
+@pytest.mark.parametrize("constraint", [">=8.5,", ",9.0", ">=8.5,  ,<10"])
+def test_empty_clause_preserves_version_info(tmp_path, constraint):
+    output = tmp_path / "version.info"
+    output.write_bytes(b"previous")
+    cmd = [sys.executable, str(SCRIPT), "--output", str(output), "9.0.0", "runtime"]
+    result = subprocess.run([*cmd, constraint], capture_output=True, check=False)
+    assert result.returncode != 0
+    assert b"runtime" in result.stderr
+    assert output.read_bytes() == b"previous"
+    subprocess.run([*cmd, ">=8.5,<10"], check=True)
+    assert b">=8.5,<10" in output.read_bytes()
