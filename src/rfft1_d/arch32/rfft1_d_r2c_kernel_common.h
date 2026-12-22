@@ -99,7 +99,7 @@ public:
         inQueueSrc.FreeTensor(wkImag);
         inQueueSrc.FreeTensor(wkImagNeg);
     }
-    __aicore__ inline void Process(int realOffset, int imagOffset, int n) {
+    __aicore__ inline void Process(int64_t realOffset, int64_t imagOffset, int n) {
         LocalTensor<T> srcLocalReal = inQueueSrc.AllocTensor<T>();
         LocalTensor<T> srcLocalImag = inQueueSrc.AllocTensor<T>();
 
