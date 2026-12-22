@@ -55,6 +55,18 @@ def test_duplicate_keeps_old_output(tmp_path, which, content):
     assert output.read_text(encoding="utf-8") == "previous"
 
 
+@pytest.mark.parametrize("replacement", [None, False, [], "invalid"])
+def test_update_cannot_discard_an_operator_index(tmp_path, replacement):
+    base, update, output = tmp_path / "base", tmp_path / "update", tmp_path / "merged"
+    base.write_text('{"FFT":{"binaryList":[1]}}', encoding="utf-8")
+    update.write_text(json.dumps({"FFT": replacement}), encoding="utf-8")
+    output.write_bytes(b"previous")
+    result = _merge(base, update, output)
+    assert result.returncode != 0
+    assert "FFT.binaryList" in result.stderr
+    assert output.read_bytes() == b"previous"
+
+
 def test_same_key_across_files_is_valid(tmp_path):
     base, update, output = tmp_path / "base", tmp_path / "update", tmp_path / "merged"
     base.write_text('{"FFT": {"binaryList": [1], "version": 1}}', encoding="utf-8")

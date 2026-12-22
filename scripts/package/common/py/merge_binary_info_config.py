@@ -72,6 +72,9 @@ def update_config(base_content, update_content):
         is_base_dict = isinstance(base_op, dict)
         is_update_dict = isinstance(update_op, dict)
 
+        if is_base_dict and "binaryList" in base_op and not is_update_dict:
+            raise ValueError(f"Cannot overwrite {op}.binaryList with a non-object update")
+
         if not (is_base_dict and is_update_dict):
             merged[op] = _select_value(update_content, base_content, op)
             continue
