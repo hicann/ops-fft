@@ -99,3 +99,13 @@ def test_interval_requires_two_comma_separated_endpoints(value):
     assert vi.Interval.match(value) is False
     with pytest.raises(vi.ParseVersionFailed):
         vi.VersionXml.parse_version(value)
+
+
+@pytest.mark.parametrize("value", ["[9.0,8.9]", "(8.0,8.0]", "[8.0,8.0)", "(8.0,8.0)"])
+def test_dependency_interval_must_contain_a_version(value):
+    item = vi.ItemElement("runtime", value)
+    config = vi.VersionXml("8.0", "8", {"fft": vi.CompatibleElement([item])})
+    with pytest.raises(vi.CollectRequiresFailed):
+        config.collect_requires("fft")
+    assert vi.Interval.match("[8.0,8.0]")
+    assert vi.Interval.match("[8.9,8.10)")

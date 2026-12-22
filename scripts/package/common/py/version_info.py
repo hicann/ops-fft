@@ -137,10 +137,18 @@ class Interval(NamedTuple):
             return False
         if not input_str.endswith(')') and not input_str.endswith(']'):
             return False
+        closed = input_str.startswith('[') and input_str.endswith(']')
         input_str = input_str[1:-1]
         if input_str.count(',') != 1:
             return False
-        return all(not part.strip() or Version.match(part.strip()) for part in input_str.split(','))
+        low, high = (part.strip() for part in input_str.split(','))
+        if not all(not part or Version.match(part) for part in (low, high)):
+            return False
+        if not low or not high:
+            return True
+        if low == high:
+            return closed
+        return Version(low) < Version(high)
 
     @classmethod
     def parse(cls, input_str):
