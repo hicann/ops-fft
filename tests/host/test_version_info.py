@@ -61,6 +61,14 @@ def test_version_lt_handles_mixed_numeric_and_alpha_segments():
     assert ordered == [vi.Version("8.0.RC1"), vi.Version("8.0.2"), vi.Version("8.0.10")]
 
 
+def test_numeric_order_does_not_depend_on_integer_conversion_limit():
+    large = vi.Version.parse("8." + "1" + "0" * 5000)
+    smaller = vi.Version.parse("8." + "9" * 5000)
+    assert vi.Version("8.10") < smaller < large
+    assert vi.Version("8.0009") < vi.Version("8.10")
+    assert vi.Version("8.RC") < vi.Version("8.0")
+
+
 def test_version_lt_returns_not_implemented_on_mismatched_type():
     """与非 Version 对象比较应触发 TypeError，而非恒返回 True。"""
     with pytest.raises(TypeError):

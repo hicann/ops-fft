@@ -98,10 +98,10 @@ class Version:
     @staticmethod
     def _segment_key(segment):
         """规范化版本段比较键（字母段先于数字段，同类段按文本或整数排序）。"""
-        try:
-            return (1, int(segment))
-        except ValueError:
-            return (0, segment)
+        if segment.isascii() and segment.isdecimal():
+            digits = segment.lstrip("0") or "0"
+            return (1, len(digits), digits)
+        return (0, segment)
 
     def __lt__(self, other):
         """小于。"""
