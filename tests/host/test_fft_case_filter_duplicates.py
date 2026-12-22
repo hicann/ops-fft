@@ -114,3 +114,19 @@ def test_generator_accepts_seed_endpoints(tmp_path, monkeypatch, seed):
         helper.gen_main([{"name": "selected"}], lambda cfg, n: received.append(n)) == 0
     )
     assert received == [seed]
+
+
+def test_comparison_requires_independent_artifacts(tmp_path, monkeypatch):
+    import os
+
+    helper = load_case_helper(monkeypatch)
+    golden = tmp_path / "fft_golden.bin"
+    output = tmp_path / "fft_output.bin"
+    golden.write_bytes(b"data")
+    os.link(golden, output)
+    monkeypatch.setattr(helper, "read_comparison_file", lambda path: Path(path).read_bytes())
+    monkeypatch.setattr(helper, "comparison_details", lambda a, b, *_: (a == b, "equal"))
+    assert not helper.compare_one(tmp_path, "fft", 0, 0)
+    output.unlink()
+    output.write_bytes(golden.read_bytes())
+    assert helper.compare_one(tmp_path, "fft", 0, 0)

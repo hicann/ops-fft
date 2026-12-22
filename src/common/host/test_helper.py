@@ -102,6 +102,8 @@ def compare_one(curr_dir, name, atol, rtol, detail_only=False):
             logger.info(f"[FAIL] {name}: output file not found")
         return False
     try:
+        if os.path.samefile(golden_file, output_file):
+            raise ValueError(f"{name}: golden and output refer to the same file")
         golden_np = read_comparison_file(golden_file)
         output_np = read_comparison_file(output_file)
     except (ValueError, OSError) as error:
