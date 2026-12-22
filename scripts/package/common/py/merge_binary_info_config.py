@@ -37,7 +37,7 @@ def _validate_binary_lists(content: dict) -> None:
 
 def load_json_file(json_file: str):
     """加载json文件。"""
-    with open(json_file, encoding='utf-8') as file:
+    with open(json_file, encoding='utf-8-sig') as file:
         try:
             content = json.load(file, object_pairs_hook=_unique_fields)
             if not isinstance(content, dict):

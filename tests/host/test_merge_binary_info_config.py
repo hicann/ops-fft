@@ -96,3 +96,15 @@ def test_invalid_index_preserves_previous_output(tmp_path, which, raw, expected)
     assert result.returncode != 0
     assert expected in result.stderr and str(tmp_path / which) in result.stderr
     assert output.read_text(encoding="utf-8") == "previous"
+
+
+@pytest.mark.parametrize("which", ["base", "update"])
+def test_bom_in_either_index_keeps_both_binary_lists(tmp_path, which):
+    base, update, output = tmp_path / "base", tmp_path / "update", tmp_path / "merged"
+    for path in (base, update):
+        payload = {"FFT": {"binaryList": [path.name]}}
+        encoding = "utf-8-sig" if path.name == which else "utf-8"
+        path.write_text(json.dumps(payload), encoding=encoding)
+    result = _merge(base, update, output)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(output.read_text(encoding="utf-8"))["FFT"]["binaryList"] == ["base", "update"]
