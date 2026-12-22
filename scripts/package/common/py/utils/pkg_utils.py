@@ -182,10 +182,10 @@ def config_feature_to_set(feature_str: str, feature_type: str = 'feature') -> Se
     if isinstance(feature_str, set):
         return feature_str
 
-    if feature_str == '':
+    features = {item.strip() for item in feature_str.split(';')}
+    if '' in features:
         raise PackageConfigError(f"Not allow to config {feature_type} empty.")
 
-    features = set(feature_str.split(';'))
     if 'all' in features:
         raise PackageConfigError(f"Not allow to config {feature_type} all.")
     return features

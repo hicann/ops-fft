@@ -80,3 +80,15 @@ def test_directory_link_target_is_not_charged_to_package(tmp_path, monkeypatch):
     assert PACKAGE.checksum_value(row, str(tmp_path))
     row[1] = "lib/"
     assert PACKAGE.checksum_value(row, str(tmp_path))
+
+
+def test_manifest_selectors_validate_each_token():
+    import pytest
+    from common.py.utils.pkg_utils import PackageConfigError, config_feature_to_set
+
+    for kind in ("feature", "chip"):
+        for value in ("fft; all", "fft;;cpu", "fft; ", "  "):
+            with pytest.raises(PackageConfigError):
+                config_feature_to_set(value, kind)
+        assert config_feature_to_set("fft; cpu", kind) == {"fft", "cpu"}
+        assert config_feature_to_set(None, kind) == set()
