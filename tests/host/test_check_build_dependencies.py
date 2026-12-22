@@ -31,6 +31,16 @@ def _run_check(sdk_root: Path, *deps: str) -> subprocess.CompletedProcess:
     )
 
 
+def test_invalid_versions_identify_each_failing_sdk_package(tmp_path):
+    for package in ("runtime", "compiler"):
+        _write_pkg_version(tmp_path, package, "8.invalid")
+    result = _run_check(tmp_path, "runtime", ">=8.0", "compiler", ">=8.0")
+    assert result.returncode != 0
+    for package in ("runtime", "compiler"):
+        assert f"{package} version is 8.invalid" in result.stderr
+    assert "Invalid numeric version: 8.invalid" in result.stderr
+
+
 def test_matched_alternative_does_not_hide_invalid_requirement(tmp_path):
     _write_pkg_version(tmp_path, "runtime", "9.0")
     for requirement in ("9.0,>=invalid", ">=8.0,<10.0,>=invalid"):

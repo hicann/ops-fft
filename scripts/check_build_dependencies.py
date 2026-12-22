@@ -188,8 +188,11 @@ def check_build_deps(recv: Receiver, ascend_install_path: str, deps: list):
                     f"Required {dep_pkg} version is {dep_info}, but {dep_pkg} version is {version}."
                 )
                 recv.warn_msgs.append(warn_msg)
-        except ValueError:
-            err_msg = f"Check build dependency error! version is {version}, dep_info is {dep_info}."
+        except ValueError as error:
+            err_msg = (
+                f"Check build dependency error! {dep_pkg} version is {version}, "
+                f"dep_info is {dep_info}. {error}"
+            )
             recv.err_msgs.append(err_msg)
 
 
