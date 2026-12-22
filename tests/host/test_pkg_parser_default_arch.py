@@ -66,6 +66,29 @@ def _make_config(tmp_path: Path, default_arch: str) -> Path:
     return cfg
 
 
+def test_expand_dir_rejects_partial_manifest(tmp_path, monkeypatch):
+    import os
+
+    import pytest
+
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "fft.so").touch()
+    info = {"value": "lib", "src_path": "src", "dst_path": "dst"}
+    entries, _ = PKG_PARSER.expand_dir(info, lambda _: str(tmp_path))
+    assert [entry["value"] for entry in entries] == ["fft.so"]
+    scan = os.scandir
+
+    def deny_nested(path):
+        if path == str(nested):
+            raise PermissionError("cannot scan nested")
+        return scan(path)
+
+    monkeypatch.setattr(os, "scandir", deny_nested)
+    with pytest.raises(PKG_PARSER.PackageError, match="cannot scan nested"):
+        PKG_PARSER.expand_dir(info, lambda _: str(tmp_path))
+
+
 def test_explicit_false_preserves_directory_link(tmp_path, monkeypatch):
     target = str(tmp_path)
     monkeypatch.setattr(PKG_PARSER.os.path, "islink", lambda path: path == target)

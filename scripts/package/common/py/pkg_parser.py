@@ -744,7 +744,10 @@ def expand_dir(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], st
     dir_info_copy['pkg_inner_softlink'] = 'NA'
     dir_info_list.append(dir_info_copy)
 
-    for root, dirs, files in os.walk(dst_target, followlinks=True):
+    def report_walk_error(error):
+        raise PackageError(f"Cannot expand {dst_target}: {error}") from error
+
+    for root, dirs, files in os.walk(dst_target, followlinks=True, onerror=report_walk_error):
         # 不同操作系统上，os.walk遍历的结果顺序会略有不同，这里按字母排序，保证不同系统一致
         dirs.sort()
         files.sort()
