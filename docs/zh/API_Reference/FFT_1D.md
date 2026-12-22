@@ -382,7 +382,7 @@ int main()
 
     // 创造 Host 侧数据：batch 路、每路 Nfft 点复数
     int batch = 32, Nfft = 128;
-    // int batch = 32, Nfft = 32768;  // 大 N（2 的幂）走 FFTN 路径
+    // int batch = 32, Nfft = 32768;  // Ascend910B 走 FFTN，Ascend950 走 radix-2 C2C
     const int64_t tensorSize = static_cast<int64_t>(batch) * Nfft;
     std::vector<aclfftComplex> inputHostData(tensorSize, {0.0f, 0.0f});
     std::vector<aclfftComplex> outputHostData(tensorSize, {0.0f, 0.0f});
