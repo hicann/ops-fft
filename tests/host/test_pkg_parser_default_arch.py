@@ -128,6 +128,14 @@ def test_default_arch_derives_target_env_when_os_arch_empty(tmp_path):
     assert parsed.packer_config.fill_is_common_path.keywords["target_env"] == "x86_64-linux"
 
 
+def test_environment_substitution_preserves_literal_replacement_values():
+    env = {"VERSION_DIR": "dir-$(ARCH)", "ARCH": "x86_64", "EMPTY": None}
+    replace = PKG_PARSER.replace_env
+    assert replace(env, "$(VERSION_DIR)/$(ARCH)") == "dir-$(ARCH)/x86_64"
+    assert replace(env, "$(ARCH)/$(VERSION_DIR)") == "x86_64/dir-$(ARCH)"
+    assert replace(env, "$(EMPTY)$(FILE)") == "$(FILE)"
+
+
 def test_version_directory_override_in_install_paths(tmp_path):
     cfg = _make_config(tmp_path, "x86_64")
     xml = cfg.read_text(encoding="utf-8").replace("$(TARGET_ENV)", "$(VERSION_DIR)")

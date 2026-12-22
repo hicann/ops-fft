@@ -85,18 +85,15 @@ def parse_os_arch(os_arch: str) -> Tuple[str, str, str]:
 
 def replace_env(env_dict: EnvDict, in_str: str):
     """替换环境变量为实际值。"""
-    env_list = re.findall(".*?\\$\\((.*?)\\).*?", in_str)
-    for env in env_list:
-        if env == 'FILE':
-            continue
-        if env in env_dict:
-            if env_dict[env] is not None:
-                in_str = in_str.replace(f"$({env})", env_dict[env])
-            else:
-                in_str = in_str.replace(f"$({env})", '')
-        else:
-            raise EnvNotSupported(f"Error: {env} not supported.")
-    return in_str
+    def resolve(match):
+        name = match.group(1)
+        if name == 'FILE':
+            return match.group(0)
+        if name not in env_dict:
+            raise EnvNotSupported(f"Error: {name} not supported.")
+        return env_dict[name] or ''
+
+    return re.sub(r"\$\((.*?)\)", resolve, in_str)
 
 
 class ParseEnv(NamedTuple):
