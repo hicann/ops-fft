@@ -137,6 +137,19 @@ def test_version_header_rejects_overlapping_numeric_fields(version):
     assert fields["FFT_MINOR"] == fields["FFT_PATCH"] == "99"
 
 
+def test_selected_chip_and_feature_must_share_a_parent_directory():
+    from common.py.filelist import FileItem, check_filelist_features
+
+    folder = FileItem("fft", "mkdir", "NA", "lib", "N", "755", "root", "all",
+                      [], {"fft"}, "N", "N", "NA", "NA", [], {"a"}, True)
+    other = folder._replace(feature={"other"}, chip={"b"})
+    library = folder._replace(operation="copy", relative_install_path="lib/fft.so",
+                              chip={"b"}, is_dir=False)
+    assert check_filelist_features([folder, other, library])
+    shared = folder._replace(feature=set(), chip=set())
+    assert not check_filelist_features([shared, library])
+
+
 def test_feature_validation_includes_unrestricted_directories():
     from common.py.filelist import FileItem, check_features_in_filelist
 

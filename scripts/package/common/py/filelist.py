@@ -18,11 +18,11 @@ from enum import IntEnum
 from collections import Counter
 from functools import partial
 from itertools import chain, repeat
-from operator import attrgetter, contains, itemgetter, lt, methodcaller, ne, not_
+from operator import attrgetter, itemgetter, lt, methodcaller, ne
 from typing import Callable, Iterator, List, NamedTuple, Set, Tuple
 
 from .utils.pkg_utils import (TOP_DIR, FilelistError, GenerateFilelistError,
-                              conditional_apply, pairwise, swap_args, config_feature_to_string)
+                              conditional_apply, pairwise, config_feature_to_string)
 from .utils.funcbase import (any_, constant, dispatch, identity, invoke, pipe, side_effect, star_apply)
 from .utils.comm_log import CommLog
 
@@ -295,26 +295,11 @@ def check_features_in_filelist(features: Set[str], filelist: FileList) -> Set[st
 
 def check_chip_in_filelist(chip: str, filelist: FileList) -> Set[str]:
     """检查文件列表中芯片配置目录规范。"""
-    return invoke(
-        pipe(
-            # 过滤指定chip的file_item
-            partial(
-                filter,
-                any_(
-                    pipe(
-                        attrgetter('chip'), not_
-                    ),  # 没有配置chip
-                    pipe(
-                        attrgetter('chip'), partial(swap_args(contains), chip), bool
-                    ),  # 配置了指定chip
-                ),
-            ),
-            list,
-            get_missing_dir_set,
-            partial(print_missing_dir_set, in_msg=f'in chip {chip}'),
-        ),
-        filelist
-    )
+    selected = [item for item in filelist if not item.chip or chip in item.chip]
+    missing = print_missing_dir_set(get_missing_dir_set(selected), in_msg=f'in chip {chip}')
+    for feature in get_features_in_filelist(selected):
+        missing.update(check_features_in_filelist({feature, 'comm'}, selected))
+    return missing
 
 
 check_filelist_features = any_(
