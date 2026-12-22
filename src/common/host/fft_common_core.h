@@ -38,89 +38,15 @@ static const double INIT_VALUE = 0.;
 constexpr double K_PI = 3.14159265358979323846;
 constexpr double K_2PI = 2 * K_PI;
 
-// ACL 错误检查宏：失败时返回真实 aclError 而非魔数 1，使导出入口的运行期错误
-// 可按 acl 错误码体系判读（issue #93）
-#define CHECK_ACL(call)                                                                              \
-    do {                                                                                             \
-        aclError err = (call);                                                                       \
-        if (err != ACL_SUCCESS) {                                                                    \
-            std::cerr << "ACL error: " << err << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
-            return err;                                                                              \
-        }                                                                                            \
-    } while (0)
+// 精确相位根单一实现（#964）：mix 宿主 W/twiddle 生成器与 arch35 侧共用
+// fft_real_root.h 的 RealFftRoot——半周期/四分周期相位给精确 0/±1（裸 cos/sin
+// 残留 ~1e-16 逐级蝶形放大），其余相位才转弧度
+#include "fft_real_root.h"
 
-// 直调内核发射状态读取（issue #715）：aicore 编译器限制 <<<>>> 发射表达式不可作
-// 右值，发射必须保持独立语句，无法用 CHECK_ACL 直接包裹；统一口径为发射前由调用方
-// (void)FftReadLaunchStatus() 预清线程残留错误（避免误吞历史失败），发射后经
-// CHECK_ACL(FftReadLaunchStatus()) 消费发射状态，失败带 [ops-fft] 日志并返回真实
-// 发射错误码，调用方不再进入同步/回拷阶段（对齐 ops-blas #1788/#1789 整改口径）。
-// 以 inline 函数而非函数式宏承载失败分支（宏内 return 属禁用形态）
-inline aclError FftReadLaunchStatus()
-{
-    aclError status = aclrtGetLastError(ACL_RT_THREAD_LEVEL);
-    if (status != ACL_SUCCESS) {
-        std::cerr << "[ops-fft] kernel launch failed: " << status << std::endl;
-    }
-    return status;
-}
-
-// 设备侧收尾公共助手（issue #715 配套收敛）：同步流 + D2H 回拷输出，供直调发射点
-// 所在设备阶段函数以单行调用替代尾部 sync/copy 二段式，收敛触碰函数规模
-inline aclError FftSyncCopyOutput(void* stream, void* y, const void* devOutput, size_t outputSize)
-{
-    CHECK_ACL(aclrtSynchronizeStream(stream));
-    CHECK_ACL(aclrtMemcpy(y, outputSize, devOutput, outputSize, ACL_MEMCPY_DEVICE_TO_HOST));
-    return ACL_SUCCESS;
-}
-
-// 自定义删除器，安全处理空指针
-struct AclrtFreeDeleter {
-    void operator()(void* ptr) const
-    {
-        if (ptr != nullptr) {
-            aclrtFree(ptr);
-        }
-    }
-};
-
-// 自定义删除器（host 固定内存），安全处理空指针（issue #223，与 AclrtFreeDeleter 同口径）
-struct AclrtFreeHostDeleter {
-    void operator()(void* ptr) const
-    {
-        if (ptr != nullptr) {
-            aclrtFreeHost(ptr);
-        }
-    }
-};
-
-/* ======================== 宿主矩阵缓存（issue #701，模式照抄 fft1_d_dft.cpp #616 实现） ======================== */
-
-// 缓存状态由调用方自持（各入口文件内 static mutex + map，互不共享），本函数
-// 只收敛"查找-构建-登记"流程：命中直接返回；未命中锁外构建（O(n^2) 级数秒最坏
-// 开销不阻塞并发调用），构建完成后再加锁登记。条目以 shared_ptr 存活，替换/
-// 清空时在途持有者（aclrtMemcpy 期间不持缓存锁）仍安全读取；条目数超限时清空
-// 重建，交替多 shape 场景退化为逐次构建（与无缓存行为一致）
-template <typename Build>
-inline std::shared_ptr<const std::vector<float>> GetOrBuildHostMatrixCached(
-    std::mutex& cacheMutex, std::map<uint64_t, std::shared_ptr<const std::vector<float>>>& cache,
-    size_t maxEntries, uint64_t key, Build build)
-{
-    {
-        std::lock_guard<std::mutex> lock(cacheMutex);
-        auto it = cache.find(key);
-        if (it != cache.end()) {
-            return it->second;
-        }
-    }
-    std::shared_ptr<const std::vector<float>> matrix =
-        std::make_shared<const std::vector<float>>(build());
-    std::lock_guard<std::mutex> lock(cacheMutex);
-    if (cache.size() >= maxEntries) {
-        cache.clear();
-    }
-    cache[key] = matrix;
-    return matrix;
-}
+// ACL 运行时公共簇（CHECK_ACL 宏、发射状态读取、同步回拷助手、ACL RAII 删除器、
+// 宿主矩阵缓存）：#964 拆分至 fft_host_runtime_common.h（触碰存量门禁：本头
+// nbnc 超限，自包含簇整体搬移，语义逐字保留；本头 include 后既有引用方不感知）
+#include "fft_host_runtime_common.h"
 
 /* ======================== Mix-radix FFT shared constants ======================== */
 
@@ -168,9 +94,12 @@ constexpr int64_t BIASC_SIZE = 4096;
 
 inline int64_t ROUND_UP(int64_t num, int64_t pad)
 {
-    // pad>=1 前置条件（issue #269 删除 pad==0 死分支）：原 `pad==0 返回 1` 语义错误
-    // （ROUND_UP(n,0) 应为 n）；全部调用点的 pad 来自 getTile 的 tM0/tN0/tK0 或
-    // ROUND_16/ROUND_32/TILE_CONST，恒 >=16，分支不可达，删除以免未来误用成陷阱
+    // G.EXP.22 存量门禁（issue #964 触碰文件全文件扫描）：pad 为形参除数；
+    // 契约同 issue #269（全部调用点的 pad 来自 getTile 输出与 ROUND_16/ROUND_32
+    // 常量，恒 >=16），0 值属异常直调，兜底返回 0 使异常显性化
+    if (pad == 0) {
+        return 0;
+    }
     return (num + pad - 1) / pad * pad;
 }
 inline int64_t MIN_(int64_t a, int64_t b)
@@ -355,14 +284,18 @@ inline void InitMixRadixShort(int64_t fftN, std::vector<int64_t>& radixVec)
 
 inline int64_t GetTwiddleMatrixLen(int64_t fftN, const std::vector<int64_t>& radixVec)
 {
-    int64_t n = fftN, dftMatrixLen = 0, n0 = 1;
+    int64_t n = fftN;
+    int64_t dftMatrixLen = 0;
+    int64_t n0 = 1;
     int64_t stepLen = (int64_t)radixVec.size();
     for (int64_t s = 0; s < stepLen; s++) {
         int64_t n1 = radixVec[s];
         if (n1 == 0)
             continue;
         int64_t n2 = n / n1 / n0;
-        int32_t tM0, tN0, tK0;
+        int32_t tM0;
+        int32_t tN0;
+        int32_t tK0;
         getTile(n1, (n2 > 1) ? n2 : n0, s, stepLen, tM0, tN0, tK0);
         dftMatrixLen += ROUND_UP(TWO_MUL * n1, tM0) * ROUND_UP(TWO_MUL * n1, tK0);
         n0 *= n1;
@@ -376,36 +309,56 @@ inline int64_t GetTwiddleMatrixLen(int64_t fftN, const std::vector<int64_t>& rad
 inline void GenWMatrixLastStageForMultiLen(
     int64_t n1, int64_t n0, int32_t tM0, int32_t tN0, int32_t tK0, int64_t batchLen, float* host, double sinSign)
 {
+    // G.EXP.22 存量门禁（issue #964 触碰文件全文件扫描）：n1/tM0 为形参除数，
+    // 调用链已保证非零（GenWMatrixForMultiLen 对 radix 0 档 continue 跳过、
+    // getTile 输出 tile 参数 >=16），兜底直退防御异常直调
+    if (n1 == 0 || tM0 == 0) {
+        return;
+    }
     if (batchLen > 1 && (n1 <= AUXILSIZE && n0 <= (int64_t)8)) {
         int64_t lda = TWO_MUL * ROUND_UP(n1, ROUND_16);
         for (int64_t k = 0; k < n1 * n1; k++) {
-            int64_t i = k / n1, j = k % n1;
-            host[i * lda + j] = cos(-K_2PI / n1 * i * j);
-            host[i * lda + ROUND_UP(n1, ROUND_16) + j] = sinSign * sin(-K_2PI / n1 * i * j);
-            host[n1 * lda + i * lda + j] = -sinSign * sin(-K_2PI / n1 * i * j);
-            host[n1 * lda + i * lda + ROUND_UP(n1, ROUND_16) + j] = cos(-K_2PI / n1 * i * j);
+            int64_t i = k / n1;
+            int64_t j = k % n1;
+            // #964：相位走 RealFftRoot 精确口径，半周期/四分周期 bin 由 ~1e-16
+            // 残留收敛为精确 0/±1（下同，三个布局分支同源替换）
+            float wReal;
+            float wImag;
+            RealFftRoot(i * j, n1, -1.0, wReal, wImag);
+            host[i * lda + j] = wReal;
+            host[i * lda + ROUND_UP(n1, ROUND_16) + j] = sinSign * wImag;
+            host[n1 * lda + i * lda + j] = -sinSign * wImag;
+            host[n1 * lda + i * lda + ROUND_UP(n1, ROUND_16) + j] = wReal;
         }
     } else if (L0AB_BUF / (tK0 * tN0) >= 1) {
         int64_t n1Loop = (2 * n1 + tM0 - 1) / tM0;
         int64_t lda = TWO_MUL * ROUND_UP(n1, ROUND_16);
         for (int64_t k = 0; k < n1 * n1; k++) {
-            int64_t i = k / n1, j = k % n1;
-            int64_t n1Idx = i / (tM0 / 2), n1In = i % (tM0 / 2);
+            int64_t i = k / n1;
+            int64_t j = k % n1;
+            int64_t n1Idx = i / (tM0 / 2);
+            int64_t n1In = i % (tM0 / 2);
             int64_t n1Act = (n1Idx == n1Loop - 1) ? (2 * n1 - n1Idx * tM0) : tM0;
-            host[n1Idx * tM0 * lda + n1In * lda + j] = cos(-K_2PI / n1 * i * j);
-            host[n1Idx * tM0 * lda + n1In * lda + ROUND_UP(n1, ROUND_16) + j] = sinSign * sin(-K_2PI / n1 * i * j);
-            host[n1Idx * tM0 * lda + n1In * lda + (n1Act / 2) * lda + j] = -sinSign * sin(-K_2PI / n1 * i * j);
-            host[n1Idx * tM0 * lda + n1In * lda + (n1Act / 2) * lda + ROUND_UP(n1, ROUND_16) + j] =
-                cos(-K_2PI / n1 * i * j);
+            float wReal;
+            float wImag;
+            RealFftRoot(i * j, n1, -1.0, wReal, wImag);
+            host[n1Idx * tM0 * lda + n1In * lda + j] = wReal;
+            host[n1Idx * tM0 * lda + n1In * lda + ROUND_UP(n1, ROUND_16) + j] = sinSign * wImag;
+            host[n1Idx * tM0 * lda + n1In * lda + (n1Act / 2) * lda + j] = -sinSign * wImag;
+            host[n1Idx * tM0 * lda + n1In * lda + (n1Act / 2) * lda + ROUND_UP(n1, ROUND_16) + j] = wReal;
         }
     } else {
         int64_t lda = TWO_MUL * TWO_MUL * ROUND_UP(n1, ROUND_16);
         for (int64_t k = 0; k < n1 * n1; k++) {
-            int64_t i = k / n1, j = k % n1;
-            host[i * lda + j] = cos(-K_2PI / n1 * i * j);
-            host[i * lda + ROUND_UP(n1, ROUND_16) + j] = sinSign * sin(-K_2PI / n1 * i * j);
-            host[i * lda + TWO_MUL * ROUND_UP(n1, ROUND_16) + j] = -sinSign * sin(-K_2PI / n1 * i * j);
-            host[i * lda + TWO_MUL * ROUND_UP(n1, ROUND_16) + ROUND_UP(n1, ROUND_16) + j] = cos(-K_2PI / n1 * i * j);
+            int64_t i = k / n1;
+            int64_t j = k % n1;
+            float wReal;
+            float wImag;
+            RealFftRoot(i * j, n1, -1.0, wReal, wImag);
+            host[i * lda + j] = wReal;
+            host[i * lda + ROUND_UP(n1, ROUND_16) + j] = sinSign * wImag;
+            host[i * lda + TWO_MUL * ROUND_UP(n1, ROUND_16) + j] = -sinSign * wImag;
+            host[i * lda + TWO_MUL * ROUND_UP(n1, ROUND_16) + ROUND_UP(n1, ROUND_16) + j] = wReal;
         }
     }
 }
@@ -414,13 +367,23 @@ inline void GenWMatrixLastStageForMultiLen(
 inline void GenWMatrixNonLastStageForMultiLen(
     int64_t n1, int32_t tM0, int32_t tK0, float*& host, double sinSign, int64_t& n0)
 {
+    // G.EXP.22 存量门禁（issue #964 触碰文件全文件扫描）：n1 为形参除数，
+    // 调用链已保证非零（GenWMatrixForMultiLen 对 radix 0 档 continue 跳过），
+    // 兜底直退防御异常直调
+    if (n1 == 0) {
+        return;
+    }
     int64_t lda = ROUND_UP(TWO_MUL * n1, tM0);
     for (int64_t k = 0; k < n1 * n1; k++) {
-        int64_t i = k / n1, j = k % n1;
-        host[i * TWO_MUL * lda + j] = cos(-K_2PI / n1 * i * j);
-        host[i * TWO_MUL * lda + n1 + j] = sinSign * sin(-K_2PI / n1 * i * j);
-        host[i * TWO_MUL * lda + lda + j] = -sinSign * sin(-K_2PI / n1 * i * j);
-        host[i * TWO_MUL * lda + lda + n1 + j] = cos(-K_2PI / n1 * i * j);
+        int64_t i = k / n1;
+        int64_t j = k % n1;
+        float wReal;
+        float wImag;
+        RealFftRoot(i * j, n1, -1.0, wReal, wImag);
+        host[i * TWO_MUL * lda + j] = wReal;
+        host[i * TWO_MUL * lda + n1 + j] = sinSign * wImag;
+        host[i * TWO_MUL * lda + lda + j] = -sinSign * wImag;
+        host[i * TWO_MUL * lda + lda + n1 + j] = wReal;
     }
     host += ROUND_UP(TWO_MUL * n1, tM0) * ROUND_UP(TWO_MUL * n1, tK0);
     n0 *= n1;
@@ -438,7 +401,9 @@ inline void GenWMatrixForMultiLen(int64_t stepLen, int64_t* radixListPtr, int64_
         if (n1 == 0)
             continue;
         int64_t n2 = fftN / n1 / n0;
-        int32_t tM0, tN0, tK0;
+        int32_t tM0;
+        int32_t tN0;
+        int32_t tK0;
         getTile(n1, (n2 > 1) ? n2 : n0, s, stepLen, tM0, tN0, tK0);
         int64_t batchLen = L0AB_BUF * 2 / (tK0 * tN0);
         batchLen += (batchLen == 0);
@@ -463,7 +428,8 @@ inline void GenWMatrixInverseForMultiLen(int64_t stepLen, int64_t* radixListPtr,
 
 inline int64_t GetTwMatrixLen(int64_t fftN, const std::vector<int64_t>& radixVec)
 {
-    int64_t n = fftN, twLen = 0;
+    int64_t n = fftN;
+    int64_t twLen = 0;
     int64_t stepLen = (int64_t)radixVec.size();
     if (stepLen == 1)
         return 0;
@@ -476,7 +442,9 @@ inline int64_t GetTwMatrixLen(int64_t fftN, const std::vector<int64_t>& radixVec
         if (n1 == 0)
             continue;
         int64_t n2 = n / n1 / n0;
-        int32_t tM0, tN0, tK0;
+        int32_t tM0;
+        int32_t tN0;
+        int32_t tK0;
         getTile(n1, (n2 > 1) ? n2 : n0, s, stepLen, tM0, tN0, tK0);
         twLen += TWO_MUL * n1 * ROUND_UP(n2, tN0);
         n0 *= n1;
@@ -493,49 +461,37 @@ inline void GenTwMatrix(int64_t fftN, const std::vector<int64_t>& radixVec, floa
         if (n1 == 0)
             continue;
         int64_t n2 = fftN / n1 / n0;
-        int32_t tM0, tN0, tK0;
+        int32_t tM0;
+        int32_t tN0;
+        int32_t tK0;
         getTile(n1, (n2 > 1) ? n2 : n0, s, stepLen, tM0, tN0, tK0);
         for (int64_t k = 0; k < n1 * n2; k++) {
-            int64_t i = k / n2, j = k % n2;
-            host[i * 2 * tN0 + (j / tN0) * 2 * n1 * tN0 + (j % tN0)] = cos(-K_2PI / (n1 * n2) * i * j);
-            host[i * 2 * tN0 + tN0 + (j / tN0) * 2 * n1 * tN0 + (j % tN0)] = sin(-K_2PI / (n1 * n2) * i * j);
+            int64_t i = k / n2;
+            int64_t j = k % n2;
+            // #964：twiddle 相位同走精确四分周期口径（#952 同类清单外补齐）
+            RealFftRoot(i * j, n1 * n2, -1.0, host[i * 2 * tN0 + (j / tN0) * 2 * n1 * tN0 + (j % tN0)],
+                host[i * 2 * tN0 + tN0 + (j / tN0) * 2 * n1 * tN0 + (j % tN0)]);
         }
         host += 2 * n1 * ROUND_UP(n2, tN0);
         n0 *= n1;
     }
 }
 
-inline void InitMixRadixParam(
-    int64_t parity, int64_t fftN, int64_t batchSize, std::vector<int64_t>& radixVec, int64_t& wsIn, int64_t& wsOut,
-    int64_t& wsSync, int64_t& wsC2c, int64_t& wsAux, int64_t maxFloat = 0)
+// InitMixRadixParam 各级 workspace 上界累加循环（issue #964 存量门禁拆分：
+// InitMixRadixParam nbnc 越限，stage 循环整体搬移，语义逐字保留）
+static inline void FftMixRadixStageWsLoop(int64_t stepLen, int64_t fftN, int64_t batchPartLen,
+    const std::vector<int64_t>& radixVec, int64_t& tmpWsMax, int64_t& tmpWsSync)
 {
-    if (fftN == 0)
-        fftN = 1;
-    int64_t n = fftN, stepLen = (int64_t)radixVec.size();
-    // even R2C/C2R kernels unconditionally pass max_floats = 1 << 22; odd R2C/C2R and
-    // C2C mix kernels use 1 << 21. Callers pass the matching maxFloat explicitly; keep
-    // the legacy parity-based default when maxFloat is omitted.
-    if (maxFloat <= 0) {
-        maxFloat = (parity == 0) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
-    }
-    int64_t batchPartLen = (maxFloat + fftN - 1) / fftN;
-    if (batchPartLen == 0)
-        batchPartLen = 1;
-    int64_t batchLoop = (batchSize + batchPartLen - 1) / batchPartLen;
-    int64_t batchRemain = batchSize % batchPartLen;
-    if (batchLoop == 1 && batchRemain > 0)
-        batchPartLen = batchRemain;
-    if (n > maxFloat * RADIX_LEN_FIVE_NUM)
-        batchPartLen = batchSize;
     constexpr int64_t kFloatBytes = static_cast<int64_t>(sizeof(float));
-    int64_t tmpWsMax = (stepLen == 1) ? 0 : batchPartLen * 2 * fftN * kFloatBytes;
-    int64_t n0 = 1, tmpWsSync = 0;
+    int64_t n0 = 1;
     for (int64_t s = 0; s < stepLen; s++) {
         int64_t n1 = radixVec[s];
         if (n1 == 0)
             continue;
         int64_t n2 = fftN / n1 / n0;
-        int32_t tM0, tN0, tK0;
+        int32_t tM0;
+        int32_t tN0;
+        int32_t tK0;
         getTile(n1, (n2 > 1) ? n2 : n0, s, stepLen, tM0, tN0, tK0);
         int64_t N2p = ROUND_UP(n2, tN0);
         int64_t bLen = L0AB_BUF * 2 / (static_cast<int64_t>(tK0) * tN0);
@@ -555,6 +511,35 @@ inline void InitMixRadixParam(
         tmpWsSync = std::max(tmpNowSync, tmpWsSync);
         n0 *= n1;
     }
+}
+
+inline void InitMixRadixParam(
+    int64_t parity, int64_t fftN, int64_t batchSize, std::vector<int64_t>& radixVec, int64_t& wsIn, int64_t& wsOut,
+    int64_t& wsSync, int64_t& wsC2c, int64_t& wsAux, int64_t maxFloat = 0)
+{
+    if (fftN == 0)
+        fftN = 1;
+    int64_t n = fftN;
+    int64_t stepLen = (int64_t)radixVec.size();
+    // even R2C/C2R kernels unconditionally pass max_floats = 1 << 22; odd R2C/C2R and
+    // C2C mix kernels use 1 << 21. Callers pass the matching maxFloat explicitly; keep
+    // the legacy parity-based default when maxFloat is omitted.
+    if (maxFloat <= 0) {
+        maxFloat = (parity == 0) ? L2_CACHE_MAX_FLOAT_22 : L2_CACHE_MAX_FLOAT_21;
+    }
+    int64_t batchPartLen = (maxFloat + fftN - 1) / fftN;
+    if (batchPartLen == 0)
+        batchPartLen = 1;
+    int64_t batchLoop = (batchSize + batchPartLen - 1) / batchPartLen;
+    int64_t batchRemain = batchSize % batchPartLen;
+    if (batchLoop == 1 && batchRemain > 0)
+        batchPartLen = batchRemain;
+    if (n > maxFloat * RADIX_LEN_FIVE_NUM)
+        batchPartLen = batchSize;
+    constexpr int64_t kFloatBytes = static_cast<int64_t>(sizeof(float));
+    int64_t tmpWsMax = (stepLen == 1) ? 0 : batchPartLen * 2 * fftN * kFloatBytes;
+    int64_t tmpWsSync = 0;
+    FftMixRadixStageWsLoop(stepLen, fftN, batchPartLen, radixVec, tmpWsMax, tmpWsSync);
     wsIn = ROUND_UP(TWO_MUL * tmpWsMax, ROUND_32);
     wsOut = ROUND_UP(TWO_MUL * tmpWsMax, ROUND_32);
     wsSync = ROUND_UP(tmpWsSync, ROUND_32);
@@ -574,7 +559,9 @@ inline int32_t InitAiVSplitWay(int64_t fftN, std::vector<int64_t>& radixVec)
     if (n1 == 0)
         n1 = 1;
     int64_t n0 = n / n1;
-    int32_t tM0, tN0, tK0;
+    int32_t tM0;
+    int32_t tN0;
+    int32_t tK0;
     getTile(n1, n0, stepLen - 1, stepLen, tM0, tN0, tK0);
     if (tN0 == 0)
         tN0 = 1;

@@ -13,7 +13,16 @@
 
 #include <cmath>
 #include <cstdint>
-#include "fft_common_core.h"
+
+// K_2PI 由包含方提供：经 fft_common_core.h 链路（#964 起 mix 宿主 W/twiddle
+// 生成器经其头部 include 使用本实现）时由 fft_common_core.h 定义；独立包含
+// （含测试桩预定义 FFT_COMMON_CORE_H 跳过重链的场景）时在此兜底定义。
+// 注意本头不再回 include fft_common_core.h，先本头后 fft_common_core.h 的
+// 包含序会将本兜底与其重定义叠加，仓库内当前不存在该包含序。
+#ifndef FFT_COMMON_CORE_H
+constexpr double K_PI = 3.14159265358979323846;
+constexpr double K_2PI = 2 * K_PI;
+#endif
 
 // The stage indices are nonnegative. Identify exact quarter turns before
 // converting to radians: even sin(pi) rounded in double can swamp a small

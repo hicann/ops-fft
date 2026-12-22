@@ -11,6 +11,10 @@
 #ifndef OPS_FFT_C2C_ROOT_H
 #define OPS_FFT_C2C_ROOT_H
 
+// #964：fft_real_root.h 不再回带 fft_common_core.h（改由 fft_common_core.h
+// 正向 include 共用 RealFftRoot），include 方经本头一并取得 CHECK_ACL/
+// AclrtFreeDeleter 与 std 容器，无需各自显式包含
+#include "fft_common_core.h"
 #include "fft_real_root.h"
 
 // C2CRoot shares the single implementation in fft_real_root.h (issue #822):
