@@ -500,6 +500,9 @@ version_valid() {
     local start=$(echo $new_ver_range | awk -F ',' '{print $1}')
     local end=$(echo $new_ver_range | awk -F ',' '{print $2}')
 
+    start=$(printf '%s' "$start" | cut -d"-" -f1 | cut -d"." -f-3)
+    end=$(printf '%s' "$end" | cut -d"-" -f1 | cut -d"." -f-3)
+
     if  echo $clean_ver_range | grep -Eq "^\[.*\]$" ; then
         # 闭合区间 [a,b]={x|a<=x<=b}
         if  version_ge $ver $start  && version_le $ver $end ; then

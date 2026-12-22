@@ -66,6 +66,10 @@ assert_status 'required_package_runtime_version="<=9.0.0-beta.1"' "9.0.0" "runti
 # 归一不改变真实不兼容方向的判定
 assert_status 'required_package_runtime_version=">=9.1.0-beta.1"' "9.0.5" "runtime" "FAIL"
 
+assert_status 'required_package_runtime_version="[9.0.0-beta.1,10.0.0]"' "9.0.0-beta.1" "runtime" "SUCC"
+assert_status 'required_package_runtime_version="[8.0.0,9.0.0.1)"' "9.0.0.1" "runtime" "FAIL"
+assert_status 'required_package_runtime_version="[9.0.0.1,10.0.0]"' "8.9.9" "runtime" "FAIL"
+
 # 裸需求（无算子前缀）语义为"提供方 >= 需求"
 assert_status 'required_package_opbase_version="9.0"' "8.0.0" "opbase" "FAIL"
 
