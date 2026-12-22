@@ -112,4 +112,11 @@ if [ "${ver_check_status}" != "FAIL" ]; then
     exit 1
 fi
 
+write_prov "9.0.0"
+check_pkg_ver_deps "${sandbox}/missing.info" "runtime" "${prov_info}" >/dev/null || true
+if [ "${ver_check_status}" != "FAIL" ] || [ "${VerCheckStatus}" != "FAIL" ]; then
+    echo "unreadable dependency file: ${ver_check_status}/${VerCheckStatus}" >&2
+    exit 1
+fi
+
 echo "test_check_pkg_ver_deps: PASS"

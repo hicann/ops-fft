@@ -596,8 +596,13 @@ check_pkg_ver_deps() {
     # 精确匹配键 required_package_<pkg>_version（真实包名含 "-"，如 ge-compiler）。
     # 原实现按 [_=] 分字段以 $2 猜包名，第 2 字段恒为字面量 "package"，条件永不
     # 成立 → 候选行恒空 → 恒输出 SUCC，版本错配永不被检出。取 "=" 后完整值并剥离外层双引号。
-    requirement=$(awk -F '=' -v key="required_package_${req_pkg}_version" \
-        '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$ver_path" 2>/dev/null)
+    if ! requirement=$(awk -F '=' -v key="required_package_${req_pkg}_version" \
+        '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$ver_path" 2>/dev/null); then
+        echo "Version compatibility check failed, cannot read ${ver_path}!"
+        VerCheckStatus=FAIL
+        ver_check_status=FAIL
+        return
+    fi
     requirement="${requirement%\"}"
     requirement="${requirement#\"}"
     # 未声明需求或空需求值：无可校验项，保持既有 SUCC 口径
