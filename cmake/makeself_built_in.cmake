@@ -128,6 +128,16 @@ if(NOT EXEC_RESULT EQUAL 0)
     message(FATAL_ERROR "makeself packaging failed: ${EXEC_ERROR}")
 endif()
 
+set(staged_archive "${STAGING_DIR}/${package_name}")
+if(NOT EXISTS "${staged_archive}" OR IS_DIRECTORY "${staged_archive}")
+    message(FATAL_ERROR "Missing staged archive: ${staged_archive}")
+endif()
+file(SIZE "${staged_archive}" archive_size)
+if(archive_size EQUAL 0)
+    message(FATAL_ERROR "Empty staged archive: ${staged_archive}")
+endif()
+
+
 # 移动最终包到输出目录
 # 移动安装包到目标目录（issue #243：mkdir/mv 补结果校验 + 产物存在性断言，
 # 任一失败不再以"打包成功"静默收尾）

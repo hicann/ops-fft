@@ -100,3 +100,21 @@ def test_makeself_keeps_quoted_archive_arguments(tmp_path):
     )
     result = subprocess.run([cmake, "-P", str(probe)], capture_output=True, check=True)
     assert b"ARGS=--cleanup;clean dir/tool;stage;cann demo.run;package label" in result.stderr
+
+
+@pytest.mark.parametrize("content", [b"", b"archive"])
+def test_packaging_checks_staged_size_before_moving(tmp_path, content):
+    import shutil
+    import subprocess
+
+    cmake = shutil.which("cmake") or pytest.skip("CMake is required")
+    source = (ROOT / "cmake/makeself_built_in.cmake").read_text(encoding="utf-8")
+    guard = source.split("if(NOT EXEC_RESULT EQUAL 0)", 1)[1].split("# 移动最终包", 1)[0]
+    probe = tmp_path / "stage.cmake"
+    probe.write_text(
+        'set(STAGING_DIR "${CMAKE_CURRENT_LIST_DIR}")\nset(package_name cann.run)\n'
+        "if(FALSE)" + guard, encoding="utf-8"
+    )
+    (tmp_path / "cann.run").write_bytes(content)
+    result = subprocess.run([cmake, "-P", str(probe)], capture_output=True, check=False)
+    assert (result.returncode == 0) == bool(content)
