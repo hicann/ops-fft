@@ -315,7 +315,19 @@ def test_package_conflict_uses_installed_name_and_each_link():
 
     target = {"value": "raw.so", "rename": "fft.so", "install_path": "lib"}
     links = {"value": "other.so", "install_path": "bin", "pkg_inner_softlink": "lib/alias;lib/./fft.so"}
-    config = SimpleNamespace(package_content_list=[target, links])
+    config = SimpleNamespace(package_content_list=[target, links], move_content_list=[], generate_infos=[])
     assert PACKAGE.check_path_is_conflict(config) == PACKAGE.FAIL
     links["pkg_inner_softlink"] = "lib/raw.so"
+    assert PACKAGE.check_path_is_conflict(config) == PACKAGE.SUCCESS
+
+
+@pytest.mark.parametrize("group", ["move_content_list", "generate_infos"])
+def test_link_conflicts_across_install_operations(group):
+    from types import SimpleNamespace
+
+    link = {"value": "x", "install_path": "lib", "pkg_inner_softlink": "version.info"}
+    config = SimpleNamespace(package_content_list=[link], move_content_list=[], generate_infos=[])
+    getattr(config, group).append({"value": "version.info", "install_path": ""})
+    assert PACKAGE.check_path_is_conflict(config) == PACKAGE.FAIL
+    link["pkg_inner_softlink"] = "other.info"
     assert PACKAGE.check_path_is_conflict(config) == PACKAGE.SUCCESS

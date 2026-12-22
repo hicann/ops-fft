@@ -363,8 +363,8 @@ def check_path_is_conflict(xml_config):
     """
     install_path_list = set()
     pkg_softlink_list = set()
-    for item in xml_config.package_content_list:
-        if item.get('install_path'):
+    for item in chain(xml_config.package_content_list, xml_config.move_content_list, xml_config.generate_infos):
+        if item.get('install_path') is not None:
             target = os.path.join(item['install_path'], get_target_name(item))
             install_path_list.add(os.path.normpath(target))
         pkg_softlink_list.update(os.path.normpath(link) for link in get_pkg_inner_softlink(item) if link)
