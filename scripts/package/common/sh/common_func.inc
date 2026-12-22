@@ -603,6 +603,7 @@ check_pkg_ver_deps() {
         ver_check_status=FAIL
         return
     fi
+    requirement="${requirement%$(printf '\r')}"
     requirement="${requirement%\"}"
     requirement="${requirement#\"}"
     # 未声明需求或空需求值：无可校验项，保持既有 SUCC 口径
@@ -616,6 +617,7 @@ check_pkg_ver_deps() {
     # （与 version_compatiable.inc 的 get_package_compat_version 同口径）；空值走下方 FAIL 分支。
     provider_ver=$(awk -F '=' '$1 == "Version" { print substr($0, index($0, "=") + 1); exit }' \
         "${req_ver_path}" 2>/dev/null | cut -d"-" -f1 | cut -d"." -f-3 || true)
+    provider_ver="${provider_ver%$(printf '\r')}"
     if [ "${provider_ver}" = "" ]; then
         echo "Version compatibility check failed, no valid Version in provider version info: ${req_ver_path}!"
         VerCheckStatus=FAIL

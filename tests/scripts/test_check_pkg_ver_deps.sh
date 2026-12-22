@@ -96,6 +96,10 @@ assert_status 'required_package_runtime_version="<=9.0"' "9.5.0" "runtime" "FAIL
 assert_status 'required_package_runtime_version=">=8.0, <=9.0"' "8.5.0" "runtime" "SUCC"
 assert_status 'required_package_runtime_version=">=8.0, <=9.0"' "9.5.0" "runtime" "FAIL"
 
+assert_status $'required_package_runtime_version=">=8.5"\r' "9.0.0" "runtime" "SUCC"
+assert_status 'required_package_runtime_version="<=9.0.0"' $'9.0.0\r' "runtime" "SUCC"
+assert_status $'required_package_runtime_version=">=9.0"\r' $'8.5\r' "runtime" "FAIL"
+
 # 算子后无版本数字的乱码需求必须显式 FAIL，不得静默放行
 assert_status 'required_package_runtime_version="<=x"' "9.0.0" "runtime" "FAIL"
 assert_status 'required_package_runtime_version=">="' "9.0.0" "runtime" "FAIL"
