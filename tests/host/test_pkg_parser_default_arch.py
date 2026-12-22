@@ -66,6 +66,14 @@ def _make_config(tmp_path: Path, default_arch: str) -> Path:
     return cfg
 
 
+def test_directory_deduplication_preserves_install_scopes():
+    runtime = {"value": "lib", "install_type": "run"}
+    development = dict(runtime, install_type="devel")
+    scoped = dict(runtime, chip={"950"}, feature={"fft"})
+    entries = [development, runtime, scoped, runtime.copy()]
+    assert PKG_PARSER.unique_infos(entries) == [development, runtime, scoped]
+
+
 def test_expand_dir_rejects_partial_manifest(tmp_path, monkeypatch):
     import os
 

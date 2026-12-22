@@ -952,12 +952,14 @@ def parse_file_info_elements(loaded_block: LoadedBlockElement,
 
 def unique_infos(infos: Iterable) -> List[Dict[str, str]]:
     """infos去重。"""
-    cache: Set[str] = set()
+    cache = set()
     new_infos = []
     for info in infos:
-        if info['value'] in cache:
+        key = (info['value'], info.get('install_type'), frozenset(info.get('feature') or ()),
+               frozenset(info.get('chip') or ()))
+        if key in cache:
             continue
-        cache.add(info['value'])
+        cache.add(key)
         new_infos.append(info)
 
     return new_infos
