@@ -309,6 +309,11 @@ def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
             release_part = release_part[:3]
 
     # 解析正式版本号（主版本.次版本.修订号）
+    def is_decimal_field(part):
+        return part.isascii() and part.isdecimal()
+
+    if not all(is_decimal_field(part) for part in release_part):
+        raise IllegalVersionDir(f"无效的版本号格式: {version}")
     try:
         major, minor, patch = map(int, release_part)
     except (ValueError, TypeError) as ex:
@@ -351,7 +356,9 @@ def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
             # 提取序号部分（支持多段序号，非数字部分忽略）
             pre_nums = []
             for part in pre_parts[1:]:
-                if part.isdigit():
+                if any(char.isdigit() for char in part) and not is_decimal_field(part):
+                    raise ValueError(f"invalid prerelease sequence: {part}")
+                if is_decimal_field(part):
                     pre_nums.append(int(part))
             if not pre_nums:  # 无序号时默认0
                 pre_nums = [0]
@@ -368,7 +375,10 @@ def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
         for pre_type in type_weights:
             if pre_release.startswith(pre_type):
                 pre_type_weight = type_weights[pre_type]
-                num_value = int(pre_release[len(pre_type):])
+                sequence = pre_release[len(pre_type):]
+                if not is_decimal_field(sequence):
+                    raise ValueError(f"invalid prerelease sequence: {sequence}")
+                num_value = int(sequence)
                 if num_value >= 100:
                     raise ValueError(f"unrepresentable prerelease sequence: {pre_release}")
                 return pre_type_weight, num_value
