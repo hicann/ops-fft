@@ -126,6 +126,9 @@ def generate_info_content(target_conf, ext_name) -> List[str]:
     content = target_conf['content'].copy()
     if 'llvm' in ext_name and content.setdefault('toolchain', 'llvm') != 'llvm':
         raise ValueError("Conflicting toolchain for LLVM package")
+    for key, value in content.items():
+        if "\n" in str(value) or "\r" in str(value):
+            raise ValueError(f"Multiline package info field: {key}")
     return [f'{key}={value}' for key, value in content.items()]
 
 

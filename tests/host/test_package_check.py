@@ -50,6 +50,15 @@ def test_version_header_uses_valid_macro_name(filename, guard):
     assert lines[-2] == f"#endif /* {guard} */"
 
 
+@pytest.mark.parametrize("separator", ["\n", "\r", "\r\n"])
+def test_info_value_cannot_create_extra_toolchain_field(separator):
+    config = {"content": {"name": f"fft{separator}toolchain=gcc"}}
+    with pytest.raises(ValueError, match="name"):
+        PACKAGE.generate_info_content(config, "llvm")
+    config["content"]["name"] = "fft=1"
+    assert PACKAGE.generate_info_content(config, "llvm") == ["name=fft=1", "toolchain=llvm"]
+
+
 def test_move_requires_destination_directory():
     from common.py.filelist import FileItem, get_missing_dir_set
 
