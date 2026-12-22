@@ -65,14 +65,22 @@ def test_same_key_across_files_is_valid(tmp_path):
 
 
 @pytest.mark.parametrize("which", ["base", "update"])
-@pytest.mark.parametrize("raw", ["[]", '""', "null"])
-def test_invalid_root_preserves_previous_index(tmp_path, which, raw):
+@pytest.mark.parametrize("raw, expected", [
+    ("[]", "expected a JSON object"),
+    ('""', "expected a JSON object"),
+    ("null", "expected a JSON object"),
+    ('{"FFT":{"binaryList":null}}', "FFT.binaryList"),
+    ('{"FFT":{"binaryList":{}}}', "FFT.binaryList"),
+    ('{"FFT":{"binaryList":"invalid"}}', "FFT.binaryList"),
+    ('{"FFT":{"binaryList":false}}', "FFT.binaryList"),
+])
+def test_invalid_index_preserves_previous_output(tmp_path, which, raw, expected):
     base, update, output = tmp_path / "base", tmp_path / "update", tmp_path / "merged"
-    base.write_text("{}", encoding="utf-8")
-    update.write_text("{}", encoding="utf-8")
+    for path in (base, update):
+        path.write_text('{"FFT": {"binaryList": [1]}}', encoding="utf-8")
     (tmp_path / which).write_text(raw, encoding="utf-8")
     output.write_text("previous", encoding="utf-8")
     result = _merge(base, update, output)
     assert result.returncode != 0
-    assert "expected a JSON object" in result.stderr and str(tmp_path / which) in result.stderr
+    assert expected in result.stderr and str(tmp_path / which) in result.stderr
     assert output.read_text(encoding="utf-8") == "previous"

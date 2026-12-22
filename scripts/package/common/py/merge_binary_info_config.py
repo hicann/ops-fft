@@ -28,6 +28,13 @@ def _unique_fields(pairs):
     return fields
 
 
+def _validate_binary_lists(content: dict) -> None:
+    """Check list types before merging either input into the index."""
+    for name, config in content.items():
+        if isinstance(config, dict) and "binaryList" in config and not isinstance(config["binaryList"], list):
+            raise ValueError(f"{name}.binaryList must be an array")
+
+
 def load_json_file(json_file: str):
     """加载json文件。"""
     with open(json_file, encoding='utf-8') as file:
@@ -35,6 +42,7 @@ def load_json_file(json_file: str):
             content = json.load(file, object_pairs_hook=_unique_fields)
             if not isinstance(content, dict):
                 raise ValueError("expected a JSON object at the root")
+            _validate_binary_lists(content)
             return content
         except ValueError as error:
             raise ValueError(f'{json_file}: {error}') from error
