@@ -727,6 +727,19 @@ def parse_dir_info_elements(loaded_block: LoadedBlockElement,
     return dir_infos
 
 
+def _check_directory_cycle(root, dirname, dst_target):
+    ancestor = os.path.abspath(root)
+    while True:
+        if os.path.samefile(dirname, ancestor):
+            raise PackageError(f"Directory link cycle: {dirname}")
+        if ancestor == os.path.abspath(dst_target):
+            return
+        parent = os.path.dirname(ancestor)
+        if parent == ancestor:
+            return
+        ancestor = parent
+
+
 def expand_dir(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], str]):
     """
     如果file_info中配置的路径是文件夹，需要展开到文件
@@ -774,6 +787,8 @@ def expand_dir(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], st
                 file_info_list.append(copy_file_info)
                 dirs_to_remove.append(name)
                 continue
+            if os.path.islink(dirname):
+                _check_directory_cycle(root, dirname, dst_target)
             relative_dirname = os.path.relpath(dirname, dst_target)
             dir_info_copy = file_info.copy()
             dir_info_copy['module'] = file_info.get('value')

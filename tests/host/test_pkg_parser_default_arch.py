@@ -228,3 +228,15 @@ def test_package_tag_requires_a_real_timestamp():
         with pytest.raises(PKG_PARSER.PackageError):
             PKG_PARSER.get_timestamp(Namespace(tag=f"fft_{value}_release"))
     assert PKG_PARSER.get_timestamp(Namespace(tag="fft_20240229_235959999")) == "20240229_235959999"
+
+
+def test_directory_link_to_ancestor_stops_expansion(tmp_path, monkeypatch):
+    import os
+    import pytest
+
+    alias = tmp_path / "nested" / "back"
+    alias.mkdir(parents=True)
+    monkeypatch.setattr(os.path, "islink", lambda path: Path(path) == alias)
+    monkeypatch.setattr(os.path, "samefile", lambda left, right: Path(left) == alias and Path(right) == tmp_path)
+    with pytest.raises(PKG_PARSER.PackageError, match="Directory link cycle"):
+        PKG_PARSER.expand_dir({"value": "lib", "dereference": "true"}, lambda _: str(tmp_path))
