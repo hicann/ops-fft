@@ -20,16 +20,13 @@
 // 簿记空间，槽位较常规 24KB 降为 23KB，两者配对同源不可混改（issue #443/#436）
 constexpr int32_t COMBINATION_UB_BYTES = 23 * 1024;
 
-__aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_ub(AscendC::LocalTensor<uint16_t>& buf1_input_addr_buf,
-                                                                                AscendC::LocalTensor<uint16_t>& buf1_output_addr_buf,
-                                                                                AscendC::LocalTensor<uint16_t>& buf2_input_addr_buf,
-                                                                                AscendC::LocalTensor<uint16_t>& buf2_output_addr_buf,
-                                                                                AscendC::LocalTensor<float>& buf1_input_real,
-                                                                                AscendC::LocalTensor<float>& buf1_input_imag,
-                                                                                AscendC::LocalTensor<float>& buf2_input_real,
-                                                                                AscendC::LocalTensor<float>& buf2_input_imag,
-                                                                                AscendC::LocalTensor<float>& buf1_output,
-                                                                                AscendC::LocalTensor<float>& buf2_output)
+__aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_ub(
+    AscendC::LocalTensor<uint16_t>& buf1_input_addr_buf,
+        AscendC::LocalTensor<uint16_t>& buf1_output_addr_buf, AscendC::LocalTensor<uint16_t>& buf2_input_addr_buf,
+        AscendC::LocalTensor<uint16_t>& buf2_output_addr_buf, AscendC::LocalTensor<float>& buf1_input_real,
+        AscendC::LocalTensor<float>& buf1_input_imag, AscendC::LocalTensor<float>& buf2_input_real,
+        AscendC::LocalTensor<float>& buf2_input_imag, AscendC::LocalTensor<float>& buf1_output,
+        AscendC::LocalTensor<float>& buf2_output)
 {
     const int32_t BUF_SIZE = COMBINATION_UB_BYTES;
     AsdopsBuffer<ArchType::ASCEND_V220> buf;
@@ -45,7 +42,8 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_ub(
     buf2_output = buf.GetBuffer<BufferType::ASCEND_UB, float>(4 * 64 + BUF_SIZE * 6);
 
     for (int32_t i = 0; i < 16; ++i) {
-        buf1_input_addr_buf.SetValue(i, (uint16_t)(reinterpret_cast<uintptr_t>(buf1_input_real.GetPhyAddr()) / 4 / 8 + i));
+        buf1_input_addr_buf.SetValue(
+            i, (uint16_t)(reinterpret_cast<uintptr_t>(buf1_input_real.GetPhyAddr()) / 4 / 8 + i));
     }
 
     SET_FLAG(S, V, EVENT_ID0);
@@ -60,7 +58,8 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_ub(
     adds_v<ArchType::ASCEND_V220, int16_t>(
         buf1_output_addr_buf.template ReinterpretCast<int16_t>(),
         buf1_input_addr_buf.template ReinterpretCast<int16_t>(),
-        (reinterpret_cast<uintptr_t>(buf1_output.GetPhyAddr()) - reinterpret_cast<uintptr_t>(buf1_input_real.GetPhyAddr())) / 4 / 8,
+        (reinterpret_cast<uintptr_t>(buf1_output.GetPhyAddr()) -
+         reinterpret_cast<uintptr_t>(buf1_input_real.GetPhyAddr())) / 4 / 8,
         1, 1, 1, 8, 8);
 
     AscendC::SetMaskCount();
@@ -71,12 +70,14 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_ub(
     adds_v<ArchType::ASCEND_V220, int16_t>(
         buf2_input_addr_buf.template ReinterpretCast<int16_t>(),
         buf1_input_addr_buf.template ReinterpretCast<int16_t>(),
-        (reinterpret_cast<uintptr_t>(buf2_input_real.GetPhyAddr()) - reinterpret_cast<uintptr_t>(buf1_input_real.GetPhyAddr())) / 4 / 8,
+        (reinterpret_cast<uintptr_t>(buf2_input_real.GetPhyAddr()) -
+         reinterpret_cast<uintptr_t>(buf1_input_real.GetPhyAddr())) / 4 / 8,
         1, 1, 1, 8, 8);
     adds_v<ArchType::ASCEND_V220, int16_t>(
         buf2_output_addr_buf.template ReinterpretCast<int16_t>(),
         buf1_output_addr_buf.template ReinterpretCast<int16_t>(),
-        (reinterpret_cast<uintptr_t>(buf2_output.GetPhyAddr()) - reinterpret_cast<uintptr_t>(buf1_output.GetPhyAddr())) / 4 / 8,
+        (reinterpret_cast<uintptr_t>(buf2_output.GetPhyAddr()) -
+         reinterpret_cast<uintptr_t>(buf1_output.GetPhyAddr())) / 4 / 8,
         1, 1, 1, 8, 8);
 
     AscendC::SetMaskNorm();
@@ -347,7 +348,9 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
             WaitFlagDev(flag + 4);
 
             int64_t data_in_index =
-                (group_id * 2 + static_cast<int64_t>(flag)) * static_cast<int64_t>(batch_len) * static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0) + static_cast<int64_t>(now_batch_idx) * static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0);
+                (group_id * 2 + static_cast<int64_t>(flag)) * static_cast<int64_t>(batch_len) *
+                    static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0) +
+                static_cast<int64_t>(now_batch_idx) * static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0);
             int64_t N1_N2_padding = ROUND(half_M0 * N2_actual, 8);
             if (now_batch_actual > 0) {
                 copy_gm2ubuf(buf_input_real, workspace_tensor[data_in_index], now_batch_actual, N1_N2_padding,
@@ -372,20 +375,30 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
                 WAIT_FLAG(V, MTE3, event_id);
 
                 if (type == 0) {
-                    const int64_t data_output_index = (batch_len_idx * static_cast<int64_t>(batch_len) + static_cast<int64_t>(now_batch_idx)) * N1 * N2 +
-                                                    (static_cast<int64_t>(out_N1_idx) * static_cast<int64_t>(tile_M0) / 2 + static_cast<int64_t>(tile_N1_idx)) * N2 + N2_idx * static_cast<int64_t>(tile_N0);
-                    copy_ubuf2gm(gm_output_tensor[data_output_index * 2], buf_input_real, now_batch_actual, 2 * half_M0 * N2_actual,
-                                2 * N1_N2_padding, 2 * N1 * N2_actual);
+                    const int64_t data_output_index =
+                        (batch_len_idx * static_cast<int64_t>(batch_len) +
+                         static_cast<int64_t>(now_batch_idx)) * N1 * N2 +
+                        (static_cast<int64_t>(out_N1_idx) * static_cast<int64_t>(tile_M0) / 2 +
+                         static_cast<int64_t>(tile_N1_idx)) * N2 + N2_idx * static_cast<int64_t>(tile_N0);
+                    copy_ubuf2gm(gm_output_tensor[data_output_index * 2], buf_input_real, now_batch_actual,
+                                 2 * half_M0 * N2_actual, 2 * N1_N2_padding, 2 * N1 * N2_actual);
                 } else if (type == 1) {
-                    const int64_t data_output_index = (batch_len_idx * batch_len + now_batch_idx) * N1 * N2 + (out_N1_idx * tile_M0 / 2 + tile_N1_idx) * N2 + N2_idx * tile_N0;
+                    const int64_t data_output_index = (batch_len_idx * batch_len + now_batch_idx) * N1 * N2 +
+                                                      (out_N1_idx * tile_M0 / 2 + tile_N1_idx) * N2 +
+                                                      N2_idx * tile_N0;
 
-                    copy_ubuf2gm(gm_output_real_tensor[data_output_index], buf_input_real, now_batch_actual, half_M0 * N2_actual, N1_N2_padding, N1 * N2_actual);
-                    copy_ubuf2gm(gm_output_imag_tensor[data_output_index], buf_input_real[ROUND(now_batch_actual * N1_N2_padding, 256)], now_batch_actual, half_M0 * N2_actual, N1_N2_padding, N1 * N2_actual);
+                    copy_ubuf2gm(gm_output_real_tensor[data_output_index], buf_input_real, now_batch_actual,
+                                 half_M0 * N2_actual, N1_N2_padding, N1 * N2_actual);
+                    copy_ubuf2gm(gm_output_imag_tensor[data_output_index],
+                                 buf_input_real[ROUND(now_batch_actual * N1_N2_padding, 256)], now_batch_actual,
+                                 half_M0 * N2_actual, N1_N2_padding, N1 * N2_actual);
                 } else {
-                    const int64_t data_output_index = (batch_len_idx * static_cast<int64_t>(batch_len) + static_cast<int64_t>(now_batch_idx)) * N1 * N2 +
-                                    (out_N1_idx * static_cast<int64_t>(tile_M0)) * N2 + N2_idx * static_cast<int64_t>(tile_N0);
-                    copy_ubuf2gm(gm_output_tensor[data_output_index], buf_input_real, now_batch_actual, half_M0 * N2_actual, N1_N2_padding,
-                                half_M0 * N2_actual);
+                    const int64_t data_output_index =
+                        (batch_len_idx * static_cast<int64_t>(batch_len) +
+                         static_cast<int64_t>(now_batch_idx)) * N1 * N2 +
+                        (out_N1_idx * static_cast<int64_t>(tile_M0)) * N2 + N2_idx * static_cast<int64_t>(tile_N0);
+                    copy_ubuf2gm(gm_output_tensor[data_output_index], buf_input_real, now_batch_actual,
+                                 half_M0 * N2_actual, N1_N2_padding, half_M0 * N2_actual);
                 }
             }
             SET_FLAG(MTE3, MTE2, event_id);
@@ -399,7 +412,9 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
 
             WaitFlagDev(flag + 4);
 
-            int64_t data_in_index = (group_id * 2 + static_cast<int64_t>(flag)) * static_cast<int64_t>(batch_len) * static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0) + static_cast<int64_t>(tile_N1_idx) * static_cast<int64_t>(N2_actual);
+            int64_t data_in_index = (group_id * 2 + static_cast<int64_t>(flag)) * static_cast<int64_t>(batch_len) *
+                                    static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0) +
+                                    static_cast<int64_t>(tile_N1_idx) * static_cast<int64_t>(N2_actual);
             int64_t N1_N2_padding = ROUND(half_M0 * N2_actual, 8);
 
             copy_gm2ubuf(buf_input_real, workspace_tensor[data_in_index], batch_actual, half_M0 * N2_actual,
@@ -424,18 +439,25 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
             WAIT_FLAG(V, MTE3, event_id);
             if (type == 0) {
                 const int64_t data_output_index =
-                    (batch_len_idx * static_cast<int64_t>(batch_len)) * N1 * N2 + (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 + tile_N1_idx) * N2;
-                copy_ubuf2gm(gm_output_tensor[data_output_index * 2], buf_input_real, batch_actual, 2 * half_M0 * N2_actual, 2 * N1_N2_padding,
-                            2 * N1 * N2);
+                    (batch_len_idx * static_cast<int64_t>(batch_len)) * N1 * N2 +
+                    (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 + tile_N1_idx) * N2;
+                copy_ubuf2gm(gm_output_tensor[data_output_index * 2], buf_input_real, batch_actual,
+                             2 * half_M0 * N2_actual, 2 * N1_N2_padding, 2 * N1 * N2);
             } else if (type == 1) {
-                const int64_t data_output_index = (batch_len_idx * batch_len) * N1 * N2 + (out_N1_idx * tile_M0 / 2 + tile_N1_idx) * N2;
+                const int64_t data_output_index =
+                    (batch_len_idx * batch_len) * N1 * N2 + (out_N1_idx * tile_M0 / 2 + tile_N1_idx) * N2;
 
-                copy_ubuf2gm(gm_output_real_tensor[data_output_index], buf_input_real, batch_actual, half_M0 * N2_actual, N1_N2_padding, N1 * N2);
-                copy_ubuf2gm(gm_output_imag_tensor[data_output_index], buf_input_real[ROUND(batch_actual * N1_N2_padding, 256)], batch_actual, half_M0 * N2_actual, N1_N2_padding, N1 * N2);
+                copy_ubuf2gm(gm_output_real_tensor[data_output_index], buf_input_real, batch_actual,
+                             half_M0 * N2_actual, N1_N2_padding, N1 * N2);
+                copy_ubuf2gm(gm_output_imag_tensor[data_output_index],
+                             buf_input_real[ROUND(batch_actual * N1_N2_padding, 256)], batch_actual,
+                             half_M0 * N2_actual, N1_N2_padding, N1 * N2);
             } else {
                 const int64_t data_output_index =
-                    (batch_len_idx * static_cast<int64_t>(batch_len)) * N1 * N2 + (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 + static_cast<int64_t>(tile_N1_idx)) * N2;
-                copy_ubuf2gm(gm_output_tensor[data_output_index], buf_input_real, batch_actual, half_M0 * N2_actual, N1_N2_padding, N1 * N2);
+                    (batch_len_idx * static_cast<int64_t>(batch_len)) * N1 * N2 +
+                    (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 + static_cast<int64_t>(tile_N1_idx)) * N2;
+                copy_ubuf2gm(gm_output_tensor[data_output_index], buf_input_real, batch_actual, half_M0 * N2_actual,
+                             N1_N2_padding, N1 * N2);
             }
 
             SET_FLAG(MTE3, MTE2, event_id);
@@ -448,7 +470,9 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
 
             WAIT_FLAG(MTE3, MTE2, event_id);
 
-            int64_t data_in_index = (group_id * 2 + static_cast<int64_t>(flag)) * static_cast<int64_t>(batch_len) * static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0) + tile_N1_idx * static_cast<int64_t>(tile_N0);
+            int64_t data_in_index = (group_id * 2 + static_cast<int64_t>(flag)) * static_cast<int64_t>(batch_len) *
+                                    static_cast<int64_t>(tile_M0) * static_cast<int64_t>(tile_N0) +
+                                    tile_N1_idx * static_cast<int64_t>(tile_N0);
 
             WaitFlagDev(flag + 4);
 
@@ -461,10 +485,12 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
             WAIT_FLAG(MTE2, V, event_id);
 
             AscendC::DataCopy(buf_input_real, buf_output,
-                AscendC::DataCopyParams(batch_actual * half_M0, tile_N0 / C0_SIZE, (2 * tile_N0 - tile_N0) / C0_SIZE, 0));
+                AscendC::DataCopyParams(batch_actual * half_M0, tile_N0 / C0_SIZE,
+                                        (2 * tile_N0 - tile_N0) / C0_SIZE, 0));
             if (type != 2) {
                 AscendC::DataCopy(buf_input_real[ROUND(batch_actual * half_M0 * tile_N0, 256)], buf_output[tile_N0],
-                    AscendC::DataCopyParams(batch_actual * half_M0, tile_N0 / C0_SIZE, (2 * tile_N0 - tile_N0) / C0_SIZE, 0));
+                    AscendC::DataCopyParams(batch_actual * half_M0, tile_N0 / C0_SIZE,
+                                        (2 * tile_N0 - tile_N0) / C0_SIZE, 0));
             }
             PIPE_BARRIER(V);
 
@@ -479,23 +505,33 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void common_c
             if (type == 0) {
                 for (int64_t j = 0; j < static_cast<int64_t>(batch_actual); j++) {
                     const int64_t data_output_index = (batch_len_idx * static_cast<int64_t>(batch_len) + j) * N1 * N2 +
-                                                    (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 + static_cast<int64_t>(tile_N1_idx) / 2) * N2 + N2_idx * static_cast<int64_t>(tile_N0);
-                    copy_ubuf2gm(gm_output_tensor[data_output_index * 2], buf_input_real[j * 2 * half_M0 * tile_N0], N1_per_aiv / 2, 2 * N2_actual,
-                                2 * tile_N0, 2 * N2);
+                                                    (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 +
+                                                     static_cast<int64_t>(tile_N1_idx) / 2) * N2 +
+                                                    N2_idx * static_cast<int64_t>(tile_N0);
+                    copy_ubuf2gm(gm_output_tensor[data_output_index * 2],
+                                 buf_input_real[j * 2 * half_M0 * tile_N0], N1_per_aiv / 2, 2 * N2_actual,
+                                 2 * tile_N0, 2 * N2);
                 }
             } else if (type == 1) {
                 for (int j = 0; j < batch_actual; j++) {
-                    const int64_t data_output_index = (batch_len_idx * batch_len + j) * N1 * N2 + (out_N1_idx * tile_M0 / 2 + tile_N1_idx / 2) * N2 + N2_idx * tile_N0;
+                    const int64_t data_output_index = (batch_len_idx * batch_len + j) * N1 * N2 +
+                                                      (out_N1_idx * tile_M0 / 2 + tile_N1_idx / 2) * N2 +
+                                                      N2_idx * tile_N0;
 
-                    copy_ubuf2gm(gm_output_real_tensor[data_output_index], buf_input_real[j * half_M0 * tile_N0], N1_per_aiv / 2, N2_actual, tile_N0, N2);
-                    copy_ubuf2gm(gm_output_imag_tensor[data_output_index], buf_input_real[ROUND(batch_actual * half_M0 * tile_N0, 256) + j * half_M0 * tile_N0], N1_per_aiv / 2, N2_actual, tile_N0, N2);
+                    copy_ubuf2gm(gm_output_real_tensor[data_output_index], buf_input_real[j * half_M0 * tile_N0],
+                                 N1_per_aiv / 2, N2_actual, tile_N0, N2);
+                    copy_ubuf2gm(gm_output_imag_tensor[data_output_index],
+                                 buf_input_real[ROUND(batch_actual * half_M0 * tile_N0, 256) + j * half_M0 * tile_N0],
+                                 N1_per_aiv / 2, N2_actual, tile_N0, N2);
                 }
             } else {
                 for (int64_t j = 0; j < static_cast<int64_t>(batch_actual); j++) {
                     const int64_t data_output_index = (batch_len_idx * batch_len + j) * N1 * N2 +
-                                                    (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 + static_cast<int64_t>(tile_N1_idx) / 2) * N2 + N2_idx * static_cast<int64_t>(tile_N0);
-                    copy_ubuf2gm(gm_output_tensor[data_output_index], buf_input_real[j * half_M0 * tile_N0], N1_per_aiv / 2, N2_actual, tile_N0,
-                                N2);
+                                                    (out_N1_idx * static_cast<int64_t>(tile_M0) / 2 +
+                                                     static_cast<int64_t>(tile_N1_idx) / 2) * N2 +
+                                                    N2_idx * static_cast<int64_t>(tile_N0);
+                    copy_ubuf2gm(gm_output_tensor[data_output_index], buf_input_real[j * half_M0 * tile_N0],
+                                 N1_per_aiv / 2, N2_actual, tile_N0, N2);
                 }
             }
             SET_FLAG(MTE3, MTE2, event_id);
@@ -518,7 +554,8 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void complex_
 }
 
 template<int32_t aiv_split_way>
-__aicore__ __inline__ __attribute__((overloadable, always_inline))  void r2c_even_complex_combination_vtranspose_sync_RI(
+__aicore__ __inline__ __attribute__((overloadable, always_inline)) void
+r2c_even_complex_combination_vtranspose_sync_RI(
     __gm__ float * __restrict__ gm_input,
     __gm__ float * __restrict__ gm_output_real,
     __gm__ float * __restrict__ gm_output_imag,
