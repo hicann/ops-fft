@@ -159,8 +159,10 @@ def generate_customized_file(target_conf, ext_name):
     generator = target_conf.get('generator', 'info')
     if generator == 'version_header':
         content_list = generate_version_header_content(target_conf)
-    else:
+    elif generator == 'info':
         content_list = generate_info_content(target_conf, ext_name)
+    else:
+        raise ValueError(f"Unknown package file generator: {generator}")
 
     file_content = '\n'.join(content_list)
     try:

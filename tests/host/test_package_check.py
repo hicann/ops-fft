@@ -216,6 +216,17 @@ def test_size_budget_matches_release_directory_with_trailing_separator(tmp_path,
         assert PACKAGE.processing_csv_file(directory, "fft", "soc", "release") == (["lib"], False)
 
 
+def test_unknown_generator_preserves_header(tmp_path, monkeypatch):
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    header = tmp_path / "build" / "fft.h"
+    header.parent.mkdir()
+    header.write_bytes(b"original")
+    config = {"generator": "version_heder", "value": "fft.h", "content": {"FFT": "1"}}
+    with pytest.raises(ValueError, match="version_heder"):
+        PACKAGE.generate_customized_file(config, "")
+    assert header.read_bytes() == b"original"
+
+
 def test_size_check_fails_when_subdirectory_cannot_be_scanned(tmp_path, monkeypatch):
     import os
 
