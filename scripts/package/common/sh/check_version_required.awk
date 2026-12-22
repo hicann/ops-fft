@@ -192,6 +192,14 @@ function check_compatible(version_arr, len_version_arr, require,  require_arr, l
 BEGIN {
     len_all_required_arr = split(all_required, all_required_arr, ",")
 
+    for (i = 1; i <= len_all_required_arr; i++) {
+        all_required_arr[i] = strip(all_required_arr[i])
+        if (all_required_arr[i] ~ /^([<>]=?)?$/) {
+            printf("F")
+            exit
+        }
+    }
+
     compated = 0
 
     in_gt = 0
@@ -200,7 +208,6 @@ BEGIN {
     len_version_arr = split(version, version_arr, ".")
 
     for (i = 1; i <= len_all_required_arr; i++) {
-        all_required_arr[i] = strip(all_required_arr[i])
         one_compated = check_compatible(version_arr, len_version_arr, all_required_arr[i])
 
         pos = match(all_required_arr[i], /^>/)

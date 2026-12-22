@@ -64,4 +64,9 @@ assert_compat "9.0001" "9.1" "T"
 assert_compat "9.5" $'>=8.5,\t<9.0' "F"
 assert_compat "8.6" $'>=8.5,\t<9.0' "T"
 
+assert_compat "9.0" ">=" "F"
+assert_compat "9.0" ">=8.0,<=" "F"
+assert_compat "9.0" ">=8.0,,<8.5" "F"
+assert_compat "9.0" ">=8.0,<9.5" "T"
+
 echo "test_check_version_required: PASS"
