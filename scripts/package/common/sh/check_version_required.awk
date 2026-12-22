@@ -9,8 +9,8 @@
 # ----------------------------------------------------------------------------
 
 function strip(input) {
-    sub("^ +", "", input)
-    sub(" +$", "", input)
+    sub(/^[[:space:]]+/, "", input)
+    sub(/[[:space:]]+$/, "", input)
     return input
 }
 
