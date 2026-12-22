@@ -255,6 +255,16 @@ def test_version_header_rejects_macro_name_collisions(content, duplicate):
         list(PACKAGE.generate_version_header_content(config))
 
 
+@pytest.mark.parametrize("value", ["linux-", "linux8.2.", "linux--x86_64", "linux.-"])
+def test_explicit_arch_separator_requires_arch(value):
+    from common.py.pkg_parser import ParseOsArchError, parse_os_arch
+
+    with pytest.raises(ParseOsArchError):
+        parse_os_arch(value)
+    assert parse_os_arch("linux")[2] == "aarch64"
+    assert parse_os_arch("linux8.2-x86_64")[2] == "x86_64"
+
+
 def test_llvm_package_emits_one_toolchain_field():
     config = {"content": {"name": "fft"}}
     expected = ["name=fft", "toolchain=llvm"]
