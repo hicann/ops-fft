@@ -18,6 +18,24 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = ("runtime", "opbase", "metadef", "ge-compiler", "bisheng-compiler", "asc-devkit")
 
 
+def test_unknown_package_cannot_pass_dependency_gate(tmp_path):
+    import sys
+
+    cmake = shutil.which("cmake") or pytest.skip("CMake is required")
+    script = tmp_path / "unknown.cmake"
+    script.write_text(
+        f'include("{ROOT.as_posix()}/cmake/func.cmake")\n'
+        'set_package(ops_fft VERSION 9.0.0)\n'
+        'set_build_dependencies(runtime ">=8.5")\n'
+        'check_pkg_build_deps(ops_fff)\n', encoding="utf-8")
+    result = subprocess.run(
+        [cmake, f"-DOPS_FFT_PYTHON_EXECUTABLE={sys.executable}", "-P", str(script)],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "ops_fff" in result.stderr
+
+
 def write_sdk(path, version):
     for package in PACKAGES:
         info = path / "share" / "info" / package / "version.info"

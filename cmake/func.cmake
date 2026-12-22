@@ -264,6 +264,10 @@ endfunction()
 #   pkg_name    - 包名称 (必需)
 ##############################################################################
 function(check_pkg_build_deps pkg_name)
+    list(FIND CANN_VERSION_PACKAGES "${pkg_name}" package_index)
+    if(package_index EQUAL -1)
+        message(FATAL_ERROR "Unknown package in check_pkg_build_deps: ${pkg_name}")
+    endif()
     # Prefer the SDK selected by CMake; retain environment-only callers.
     set(_pkg_ascend_home_path "${ASCEND_HOME_PATH}")
     if("${_pkg_ascend_home_path}" STREQUAL "")
