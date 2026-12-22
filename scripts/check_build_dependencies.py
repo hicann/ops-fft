@@ -16,7 +16,7 @@ import argparse
 import logging
 import os
 import sys
-from typing import List, NamedTuple, Optional
+from typing import List, NamedTuple, Optional, Tuple
 
 
 class Receiver(NamedTuple):
@@ -84,12 +84,14 @@ def read_pkg_version(
 def check_build_dep_item(version: str, dep: str) -> bool:
     """检查构建依赖项。"""
 
-    def split_version(version: str) -> List[int]:
+    def split_version(version: str) -> List[Tuple[int, str]]:
         parts = version.split(".")
         # int() also accepts Python digit separators, e.g. "4_0" becomes 40.
         if not all(part.isascii() and part.isdecimal() for part in parts):
             raise ValueError(f"Invalid numeric version: {version}")
-        return [int(num) for num in parts]
+        # Compare decimal magnitudes without depending on Python's int digit limit.
+        digits = (part.lstrip("0") or "0" for part in parts)
+        return [(len(num), num) for num in digits]
 
     def check_ge() -> bool:
         for req, rel in zip(dep_parts, version_parts):
@@ -152,9 +154,9 @@ def check_build_dep_item(version: str, dep: str) -> bool:
     # 使 "8.5.3" 误满足要求 "8.5"（尾部分量被忽略）；补零后 eq 逐分量严格比较，
     # 8.5 仅严格等于 8.5
     if len(dep_parts) < len(version_parts):
-        dep_parts.extend([0] * (len(version_parts) - len(dep_parts)))
+        dep_parts.extend([(1, "0")] * (len(version_parts) - len(dep_parts)))
     elif len(dep_parts) > len(version_parts):
-        version_parts.extend([0] * (len(dep_parts) - len(version_parts)))
+        version_parts.extend([(1, "0")] * (len(dep_parts) - len(version_parts)))
 
     return check_func()
 

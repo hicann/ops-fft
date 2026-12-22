@@ -179,3 +179,11 @@ def test_empty_build_suffix_reports_file_and_continues(tmp_path):
     assert "empty build suffix" in result.stderr
     assert "missing_pkg" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_long_decimal_components_compare_without_integer_conversion(tmp_path):
+    padded = "0" * 5000 + "5"
+    _write_pkg_version(tmp_path, "runtime", "8." + padded)
+    assert _run_check(tmp_path, "runtime", "8.5.0").returncode == 0
+    assert _run_check(tmp_path, "runtime", ">8.5").returncode != 0
+    assert _run_check(tmp_path, "runtime", "<8." + "9" * 5000).returncode == 0
