@@ -225,6 +225,19 @@ def test_version_header_rejects_macro_name_collisions(content, duplicate):
         list(PACKAGE.generate_version_header_content(config))
 
 
+def test_llvm_package_emits_one_toolchain_field():
+    config = {"content": {"name": "fft"}}
+    expected = ["name=fft", "toolchain=llvm"]
+    assert PACKAGE.generate_info_content(config, "llvm") == expected
+    assert config["content"] == {"name": "fft"}
+    config["content"]["toolchain"] = "llvm"
+    assert PACKAGE.generate_info_content(config, "llvm") == expected
+    config["content"]["toolchain"] = "gcc"
+    with pytest.raises(ValueError, match="toolchain"):
+        PACKAGE.generate_info_content(config, "llvm")
+    assert PACKAGE.generate_info_content(config, "") == ["name=fft", "toolchain=gcc"]
+
+
 def test_package_conflict_uses_installed_name_and_each_link():
     from types import SimpleNamespace
 

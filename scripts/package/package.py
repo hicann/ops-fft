@@ -123,17 +123,10 @@ class PackageOption(PrivatePackageOption):
 def generate_info_content(target_conf, ext_name) -> List[str]:
     """生成info内容。"""
 
-    def toolchain_llvm_config() -> Iterator[Tuple[str, str]]:
-        if 'llvm' in ext_name:
-            yield 'toolchain', 'llvm'
-
-    content_list = [
-        f'{key}={value}'
-        for key, value in chain(
-            target_conf['content'].items(), toolchain_llvm_config()
-        )
-    ]
-    return content_list
+    content = target_conf['content'].copy()
+    if 'llvm' in ext_name and content.setdefault('toolchain', 'llvm') != 'llvm':
+        raise ValueError("Conflicting toolchain for LLVM package")
+    return [f'{key}={value}' for key, value in content.items()]
 
 
 def generate_version_header_content(target_conf) -> Iterator[str]:
