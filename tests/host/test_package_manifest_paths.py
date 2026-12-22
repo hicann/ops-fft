@@ -38,6 +38,19 @@ def test_top_level_allowance_does_not_cover_nested_namesake(tmp_path):
     assert PACKAGE.check_add_dir(root, str(release), ["lib", "plugins/lib"])
 
 
+def test_root_size_budget_covers_the_release_tree(tmp_path):
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    (folder / "fft.so").write_bytes(b"x" * 1025)
+    root = str(tmp_path)
+    row = ["fft", ".", "", "", "1", "soc", "product", "release"]
+    assert not PACKAGE.checksum_value(row, root)
+    row[4] = "2"
+    assert PACKAGE.checksum_value(row, root)
+    assert PACKAGE.check_add_dir(root, root, ["."])
+    assert not PACKAGE.check_add_dir(root, root, ["."], False)
+
+
 def test_install_parent_walk_stops_at_drive_root(monkeypatch):
     import ntpath
     from itertools import islice

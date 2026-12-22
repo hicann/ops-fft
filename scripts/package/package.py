@@ -470,6 +470,8 @@ def check_add_dir(package_path, dirs, limit_list, ret=True):
     参数: path, limit_list
     返回值: False/True
     """
+    if "." in limit_list and os.path.abspath(dirs) == os.path.abspath(package_path):
+        return ret
     # Entries are relative to the release root, not to the current parent.
     for dir_file in os.listdir(dirs):
         path = os.path.join(dirs, dir_file)
