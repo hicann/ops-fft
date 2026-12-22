@@ -41,7 +41,7 @@ struct aclfftHandle_t {
     // ========== 标志 ==========
     bool is_initialized;                ///< 是否已初始化
     // 说明（issue #170）：is_destroyed 死字段已删除——全仓无置 true 的赋值点，
-    // destroy 流程直接释放并置空句柄，生命周期由 destroy-置空约定保障
+    // aclfftDestroy 按值接收句柄并释放对象，调用方负责将句柄置空。
 
     /**
      * @brief 构造函数

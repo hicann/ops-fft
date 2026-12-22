@@ -252,7 +252,7 @@ aclfftResult aclfftSetStream(aclfftHandle plan, aclrtStream stream);
 
 ## aclfftDestroy
 
-- **功能描述**：销毁 Plan 句柄并释放其占用的资源。销毁后句柄不可再使用。
+- **功能描述**：销毁 Plan 句柄并释放其占用的资源。句柄按值传入，销毁成功后调用方应将自己的句柄变量置为 `nullptr`，不可再次使用已销毁的句柄。
 
 - **函数原型**：
 

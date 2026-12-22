@@ -446,6 +446,7 @@ ACLFFT_API aclfftResult aclfftSetStride(aclfftHandle plan, int32_t stride);
 
 /*! @brief Destroy and deallocate an existing plan.
  *
+ *  @note The handle is passed by value. Clear the caller's handle after successful destruction.
  *  @param[in] plan Handle of the FFT plan to be destroyed.
  */
 ACLFFT_API aclfftResult aclfftDestroy(aclfftHandle plan);
