@@ -237,6 +237,18 @@ def parse_seed(value):
     return seed
 
 
+def _unique_case_names(configs):
+    """Reject ambiguous generation targets before deleting previous assets."""
+    seen = set()
+    for config in configs:
+        name = config["name"]
+        if name in seen:
+            logger.error("Duplicate generator case: %s", name)
+            return False
+        seen.add(name)
+    return True
+
+
 def gen_main(configs, gen_one_fn):
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=parse_seed, default=12345)
@@ -246,6 +258,8 @@ def gen_main(configs, gen_one_fn):
         return 2
     if not configs:
         logger.error("No FFT test cases registered")
+        return 1
+    if not _unique_case_names(configs):
         return 1
     if args.case is not None:
         cfg = next((c for c in configs if c["name"] == args.case), None)

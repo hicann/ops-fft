@@ -31,6 +31,20 @@ def load_case_helper(monkeypatch):
     return helper
 
 
+@pytest.mark.parametrize("options", [[], ["--case", "fft"], ["--cases", "fft"]])
+def test_duplicate_generator_names_keep_previous_data(tmp_path, monkeypatch, options):
+    helper = load_case_helper(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["generate", *options])
+    original = tmp_path / "fft_golden.bin"
+    original.write_bytes(b"previous")
+    configs = [{"name": "fft", "n": 8}, {"name": "fft", "n": 16}]
+    calls = []
+    assert helper.gen_main(configs, lambda cfg, seed: calls.append(cfg)) == 1
+    assert original.read_bytes() == b"previous"
+    assert not calls
+
+
 def test_compare_deduplicates_case_filter(tmp_path, monkeypatch, caplog):
     helper = load_case_helper(monkeypatch)
     caplog.set_level(logging.INFO, logger=helper.logger.name)
