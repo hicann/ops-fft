@@ -845,10 +845,11 @@ def expand_file_info_asterisk(parsed_result: FileInfoParsedResult,
             exclude = list(map(methodcaller('strip'), file_info['exclude'].split(';')))
         else:
             exclude = []
-        for dst_target in dst_targets:
+        matches = [path for path in dst_targets if os.path.relpath(path, dst_prefix) not in exclude]
+        if file_info.get("rename") and len(matches) > 1:
+            raise PackageError(f"Multiple wildcard matches for renamed target {file_info['rename']}")
+        for dst_target in matches:
             value = os.path.relpath(dst_target, dst_prefix)
-            if value in exclude:
-                continue
             new_file_info = file_info.copy()
             new_file_info['value'] = value
             if 'pkg_inner_softlink' in new_file_info:

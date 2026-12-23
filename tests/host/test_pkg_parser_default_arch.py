@@ -30,6 +30,21 @@ def test_expand_wildcard_uses_literal_delivery_directory(tmp_path):
     assert [entry.file_info["value"] for entry in files] == ["expected.so"]
 
 
+def test_wildcard_rename_requires_one_remaining_target(tmp_path):
+    import pytest
+
+    (tmp_path / "a.so").touch()
+    (tmp_path / "b.so").touch()
+    env = PKG_PARSER.ParseEnv({}, None, str(tmp_path), str(tmp_path))
+    data = {"value": "*.so", "dst_path": "", "rename": "fft.so"}
+    info = PKG_PARSER.FileInfoParsedResult(data, [], [], [])
+    with pytest.raises(PKG_PARSER.PackageError, match="fft.so"):
+        list(PKG_PARSER.expand_file_info_asterisk(info, env))
+    data["exclude"] = "b.so"
+    files = list(PKG_PARSER.expand_file_info_asterisk(info, env))
+    assert [item.file_info["value"] for item in files] == ["a.so"]
+
+
 def test_package_hash_uses_bounded_reads(monkeypatch):
     import hashlib
     import io
