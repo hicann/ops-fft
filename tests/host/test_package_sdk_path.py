@@ -36,6 +36,24 @@ def test_unknown_package_cannot_pass_dependency_gate(tmp_path):
     assert "ops_fff" in result.stderr
 
 
+def test_dependency_gate_never_ignores_second_package(tmp_path):
+    import sys
+
+    cmake = shutil.which("cmake") or pytest.skip("CMake required")
+    script = tmp_path / "multiple.cmake"
+    script.write_text(
+        f'include("{ROOT.as_posix()}/cmake/func.cmake")\n'
+        'set_package(first VERSION 9.0)\nset_package(second VERSION 9.0)\n'
+        'set_build_dependencies(runtime ">=9.0")\n'
+        'check_pkg_build_deps(first second)\n', encoding="utf-8")
+    result = subprocess.run(
+        [cmake, f"-DOPS_FFT_PYTHON_EXECUTABLE={sys.executable}", f"-DASCEND_HOME_PATH={tmp_path}",
+         "-P", str(script)], cwd=ROOT, capture_output=True, check=False,
+    )
+    assert result.returncode != 0
+    assert b"exactly one package" in result.stderr
+
+
 def write_sdk(path, version):
     for package in PACKAGES:
         info = path / "share" / "info" / package / "version.info"
