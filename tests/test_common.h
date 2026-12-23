@@ -496,8 +496,8 @@ inline BatchCompareOutcome BatchCompareAllData(const std::string& data_dir,
     std::istringstream iss(output);
     std::string line;
     while (std::getline(iss, line)) {
-        const bool passed = line.find("[PASS]") == 0;
-        if (!passed && line.find("[FAIL]") != 0) continue;
+        const bool passed = line.find("[PASS] ") == 0;
+        if (!passed && line.find("[FAIL] ") != 0) continue;
         const size_t name_start = 7;
         const size_t colon = line.find(':', name_start);
         if (colon == std::string::npos) continue;

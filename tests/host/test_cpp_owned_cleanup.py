@@ -108,6 +108,18 @@ def test_runner_cleans_only_executed_case_files(runner, tmp_path, failure):
     assert all(path.exists() and path.read_bytes() == b"preserve this fixture" for path in preserved)
 
 
+def test_batch_comparison_requires_a_verdict_separator(runner, tmp_path):
+    data = tmp_path / "selected/tests/selected_data"
+    data.mkdir(parents=True)
+    (data / "gen_data.py").write_text("pass\n", encoding="utf-8")
+    (data / "compare_data.py").write_text("print('[PASS]xfft_case: other')\n", encoding="utf-8")
+    env = dict(os.environ, OPS_FFT_TEST_DATA_ROOT=str(tmp_path), OPS_FFT_TEST_FILTER="selected")
+    env.pop("FIXTURE_RUN_FAIL", None)
+    result = subprocess.run([str(runner)], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 1
+    assert "No compare result found" in result.stdout
+
+
 @pytest.mark.parametrize("first,second", [("FAIL", "PASS"), ("PASS", "FAIL")])
 def test_batch_comparison_preserves_failure(runner, tmp_path, first, second):
     data = tmp_path / "selected/tests/selected_data"
