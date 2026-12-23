@@ -118,3 +118,16 @@ def test_packaging_checks_staged_size_before_moving(tmp_path, content):
     (tmp_path / "cann.run").write_bytes(content)
     result = subprocess.run([cmake, "-P", str(probe)], capture_output=True, check=False)
     assert (result.returncode == 0) == bool(content)
+
+
+@pytest.mark.parametrize("missing,expected", [
+    ("chip_name", "OPS-FFT_RUN_PACKAGE"),
+    ("func_name", "950_RUN_PACKAGE"),
+    (None, "950_OPS-FFT_RUN_PACKAGE"),
+])
+def test_run_comments_allow_optional_name_fields(monkeypatch, missing, expected):
+    monkeypatch.setattr(sys, "argv", ["package.py"])
+    attrs = dict(CURRENT_INFO)
+    attrs.pop(missing, None)
+    name = PACKAGE.PackageName(attrs, PACKAGE.args_parse(), "9.0.0")
+    assert PACKAGE.get_comments(name) == expected
