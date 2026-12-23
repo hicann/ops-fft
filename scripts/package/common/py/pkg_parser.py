@@ -1135,9 +1135,9 @@ def parse_blocks(root_ele: ET.Element,
 def read_version_info(delivery_dir: str, package_attr: PackageAttr) -> Tuple[str, str]:
     if 'install_script' not in package_attr:
         raise InstallScriptNotInPackageError()
-    install_script = package_attr['install_script']
+    install_script = package_attr['install_script'] or ''
     install_script_paths = install_script.split('/')
-    if len(install_script_paths) < 2:
+    if len(install_script_paths) < 2 or install_script_paths[-1] in ('', '.', '..'):
         raise InstallScriptFormatError(install_script)
 
     version_path = os.path.join(delivery_dir, *install_script_paths[:-2], "version.info")

@@ -308,3 +308,16 @@ def test_indented_package_checks_stay_enabled():
     )
     parsed = PKG_PARSER.parse_package_info(info)
     assert parsed == {"package_check": True, "check_features": True, "parallel": False}
+
+
+def test_install_script_requires_a_file_name(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    (tmp_path / "version.info").write_text("Version=9.0.0\nversion_dir=cann\n", encoding="utf-8")
+    for path in ("", "script/", "script/."):
+        node = ET.fromstring(f"<package_info><install_script>{path}</install_script></package_info>")
+        with pytest.raises(PKG_PARSER.InstallScriptFormatError):
+            PKG_PARSER.read_version_info(str(tmp_path), PKG_PARSER.parse_package_info(node))
+    assert PKG_PARSER.read_version_info(str(tmp_path), {"install_script": "script/install.sh"}) == ("9.0.0", "cann")
