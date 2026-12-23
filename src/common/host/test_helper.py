@@ -256,6 +256,7 @@ def gen_main(configs, gen_one_fn):
     args = parser.parse_args()
     if conflicting_case_selectors(args):
         return 2
+    configs = list(configs) if configs is not None else []
     if not configs:
         logger.error("No FFT test cases registered")
         return 1

@@ -144,3 +144,15 @@ def test_comparison_requires_independent_artifacts(tmp_path, monkeypatch):
     output.unlink()
     output.write_bytes(golden.read_bytes())
     assert helper.compare_one(tmp_path, "fft", 0, 0)
+
+
+@pytest.mark.parametrize("selector", [[], ["--case", "fft"], ["--cases", "fft"]])
+def test_generator_reuses_one_shot_configs(tmp_path, monkeypatch, selector):
+    helper = load_case_helper(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["generate", *selector])
+    received = []
+    configs = iter([{"name": "fft"}])
+    assert helper.gen_main(configs, lambda cfg, _: received.append(cfg["name"])) == 0
+    assert received == ["fft"]
+    assert helper.gen_main(iter([]), lambda *_: None) != 0
