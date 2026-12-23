@@ -10,8 +10,11 @@
 set -euo pipefail
 
 ROOT_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-cd "${ROOT_PATH}"
 PYTHON_BIN=${PYTHON:-python3}
+if [[ "${PYTHON_BIN}" == */* && "${PYTHON_BIN}" != /* && "${PYTHON_BIN}" != [a-zA-Z]:* ]]; then
+    PYTHON_BIN="${PWD}/${PYTHON_BIN}"
+fi
+cd "${ROOT_PATH}"
 SOC_VERSION=${SOC_VERSION:-ascend910b}
 DEVICE_ID=${DEVICE_ID:-${OPS_FFT_TEST_DEVICE:-0}}
 SMOKE_TIMEOUT_SECONDS=${SMOKE_TIMEOUT_SECONDS:-2340}

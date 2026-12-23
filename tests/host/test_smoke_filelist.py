@@ -93,3 +93,20 @@ def test_missing_caller_manifest_does_not_read_repository_namesake(tmp_path):
     assert run.returncode != 0
     assert "changes.txt" in run.stderr
     assert "reason=none" not in run.stdout
+
+
+def test_smoke_resolves_relative_python_from_caller(tmp_path):
+    bash = shutil.which("bash") or pytest.skip("bash is required")
+    python = tmp_path / "venv bin" / "python"
+    python.parent.mkdir()
+    python.write_bytes(b'#!/bin/sh\nexec python3 "$@"\n')
+    python.chmod(0o755)
+    manifest = tmp_path / "changes.txt"
+    manifest.write_bytes(b"README.md\n")
+    run = subprocess.run(
+        [bash, str(ROOT / "scripts/ci/run_smoke.sh"), manifest.name],
+        cwd=tmp_path, env=dict(os.environ, PYTHON="./venv bin/python"),
+        capture_output=True, text=True, timeout=15, check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "reason=none" in run.stdout
