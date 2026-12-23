@@ -210,7 +210,7 @@ def parse_package_info(package_info_ele: Optional[ET.Element]) -> Dict:
         )
         bool_values = ('t', 'true', 'y', 'yes')
         if ele.tag in bool_attrs:
-            if ele.text.lower() in bool_values:
+            if (ele.text or '').strip().lower() in bool_values:
                 yield ele.tag, True
             else:
                 yield ele.tag, False

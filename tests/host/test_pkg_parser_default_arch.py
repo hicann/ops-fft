@@ -297,3 +297,14 @@ def test_directory_link_to_ancestor_stops_expansion(tmp_path, monkeypatch):
     monkeypatch.setattr(os.path, "samefile", lambda left, right: Path(left) == alias and Path(right) == tmp_path)
     with pytest.raises(PKG_PARSER.PackageError, match="Directory link cycle"):
         PKG_PARSER.expand_dir({"value": "lib", "dereference": "true"}, lambda _: str(tmp_path))
+
+
+def test_indented_package_checks_stay_enabled():
+    import xml.etree.ElementTree as ET
+
+    info = ET.fromstring(
+        "<package_info><package_check>\n  True\n</package_check>"
+        "<check_features> YES </check_features><parallel> false </parallel></package_info>"
+    )
+    parsed = PKG_PARSER.parse_package_info(info)
+    assert parsed == {"package_check": True, "check_features": True, "parallel": False}
