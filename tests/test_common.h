@@ -519,7 +519,10 @@ inline BatchCompareOutcome BatchCompareAllData(const std::string& data_dir,
         if (!name.empty()) {
             while (!name.empty() && name.back() == ' ') name.pop_back();
             while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-            results[name] = {passed, detail};
+            auto entry = results.emplace(name, CompareResult{passed, detail});
+            if (!entry.second && !passed) {
+                entry.first->second = {false, detail};
+            }
         }
     }
     return outcome;

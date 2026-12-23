@@ -86,3 +86,18 @@ def test_runner_cleans_only_executed_case_files(runner, tmp_path, failure):
     assert "[SKIP] skipped" in result.stdout
     assert all(not path.exists() for path in owned)
     assert all(path.exists() and path.read_bytes() == b"preserve this fixture" for path in preserved)
+
+
+@pytest.mark.parametrize("first,second", [("FAIL", "PASS"), ("PASS", "FAIL")])
+def test_batch_comparison_preserves_failure(runner, tmp_path, first, second):
+    data = tmp_path / "selected/tests/selected_data"
+    data.mkdir(parents=True)
+    (data / "gen_data.py").write_text("pass\n", encoding="utf-8")
+    (data / "compare_data.py").write_text(
+        f"print('[{first}] fft_case: first')\nprint('[{second}] fft_case: second')\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, OPS_FFT_TEST_DATA_ROOT=str(tmp_path), OPS_FFT_TEST_FILTER="selected")
+    env.pop("FIXTURE_RUN_FAIL", None)
+    result = subprocess.run([str(runner)], env=env, capture_output=True, check=False)
+    assert result.returncode == 1
