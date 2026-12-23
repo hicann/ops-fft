@@ -137,8 +137,10 @@ __aicore__ inline void CopyFft5Input(
     int col, uint64_t row64, int row, GlobalTensor<float> &xGlobal, int offset, uint64_t totalN,
     GlobalTensor<float> &workGlobal2, CopyCustom<float> &opCopy, uint64_t halfN, int blockIdx, int blockNum)
 {
+    if (row64 == 0) return;
     int stepN = 128;
     int l2Step = min(col / stepN, static_cast<int>(4194304ULL / row64 / static_cast<uint64_t>(stepN)));
+    if (l2Step <= 0) l2Step = 1;
     int l2Blocks = row / stepN / l2Step;
     for (int l2Idx = 0; l2Idx < col / stepN; l2Idx += l2Step) {
         auto xGlobalTmp =
@@ -299,6 +301,7 @@ __aicore__ inline void ComputeFft5Dft3(
     uint64_t totalN, int32_t n5, int32_t n4, int blockNum, int blockIdx, CMatmulCustom<float> &opmm,
     GlobalTensor<float> &twiddleGlobalTmp, int32_t n3, uint64_t halfN)
 {
+    if (n5 <= 0 || n5 > 128 || n4 <= 0 || blockNum <= 0 || l2Step <= 0) return;
     auto xGlobalTmp = xGlobal[static_cast<uint64_t>(l2Idx % (l2Step * 2)) * static_cast<uint64_t>(stepN) * col64 +
                               static_cast<uint64_t>(offset) * totalN];
     int ceilTo = 128 / n5;
@@ -330,6 +333,7 @@ __aicore__ inline void ComputeFft5Dft4(
     uint64_t col64, GlobalTensor<float> &xGlobal, int l2Step, int offset, uint64_t totalN, int32_t n5,
     int blockNum, int blockIdx, CMatmulCustom<float> &opmm, int32_t n4, uint64_t halfN)
 {
+    if (n5 <= 0 || n5 > 128 || n4 <= 0 || n4 > 8192 / n5 || stepN <= 0 || blockNum <= 0 || l2Step <= 0) return;
     auto twiddleGlobalTmp2 = twiddleGlobalTmp[static_cast<uint64_t>(n3) * static_cast<uint64_t>(n3) * 3ULL];
     auto workGlobalTmp = workGlobal[static_cast<uint64_t>(l2Idx) * static_cast<uint64_t>(stepN) * col64];
     auto xGlobalTmp = xGlobal[static_cast<uint64_t>(l2Idx % (l2Step * 2)) * static_cast<uint64_t>(stepN) * col64 +
@@ -371,6 +375,7 @@ __aicore__ inline void ComputeFft5Dft5(
     int l2Idx, int stepN, GlobalTensor<float> &workGlobal, uint64_t col64, int32_t n5, int blockNum,
     int blockIdx, CMatmulCustom<float> &opmm, uint64_t row64, uint64_t halfN, int32_t n1, int32_t n2)
 {
+    if (n5 <= 0 || n5 > 64 || n4 <= 0 || stepN <= 0 || n5 > 8192 / stepN || blockNum <= 0) return;
     auto twiddleGlobalTmp2 =
         twiddleGlobalTmp[(static_cast<uint64_t>(n3) * static_cast<uint64_t>(n3) +
                           static_cast<uint64_t>(n3) * static_cast<uint64_t>(n4) * static_cast<uint64_t>(n4)) * 3ULL];
@@ -414,8 +419,10 @@ __aicore__ inline void ComputeFft5FirstStages(
     GlobalTensor<float> &workGlobal2, int32_t n2, int blockNum, int blockIdx, uint64_t halfN,
     GlobalTensor<float> &workGlobal, uint64_t col64)
 {
+    if (row64 == 0) return;
     int stepN = 128;
     int l2Step = min(col / stepN, static_cast<int>(4194304ULL / row64 / static_cast<uint64_t>(stepN)));
+    if (l2Step <= 0) l2Step = 1;
 
     for (int l2Idx = 0; l2Idx < col / stepN; l2Idx += l2Step) {
 
@@ -574,11 +581,11 @@ extern "C" __global__ __aicore__ void fft5_r2c(
     int32_t n3 = tiling.n3;
     int32_t n4 = tiling.n4;
     int32_t n5 = tiling.n5;
-    if (N <= 0 || batch <= 0) {
-        return;
-    }
+    if (N <= 0 || batch <= 0 || n1 <= 0 || n2 <= 0 || n3 <= 0 || n4 <= 0 || n5 <= 0 || n5 > 64) return;
+    if (n4 > 8192 / n5) return;
 
     int blockNum = GetBlockNum();
+    if (blockNum <= 0) return;
     int blockIdx = GetBlockIdx();
 
     GlobalTensor<float> xGlobal, yGlobal, workGlobal, workGlobal2, twiddleGlobal, unpackTwiddleGlobal, eyeGlobal,
@@ -598,10 +605,8 @@ extern "C" __global__ __aicore__ void fft5_r2c(
     int row = static_cast<int>(row64);
     int col = static_cast<int>(col64);
 
-    {
-        InitializeFft5Twiddle(row, unpackTwiddleGlobal, twiddleGlobal, col64, blockNum, n1, n2, n3, n4, n5,
-            sTwiddleGlobal);
-    }
+    InitializeFft5Twiddle(row, unpackTwiddleGlobal, twiddleGlobal, col64, blockNum, n1, n2, n3, n4, n5,
+        sTwiddleGlobal);
     workGlobal = workGlobal2[totalN];
 
     TPipe pipe;
