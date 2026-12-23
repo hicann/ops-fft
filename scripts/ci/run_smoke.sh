@@ -42,7 +42,9 @@ fi
 
 all_ops() {
     "${PYTHON_BIN}" -c \
-        'from pathlib import Path; print("\n".join(sorted({p.parent.parent.name for p in Path("src").glob("*/tests/*_test.h")})))'
+        'from pathlib import Path
+ops = (p for p in Path("src").iterdir() if p.name != "common")
+print("\n".join(sorted(p.name for p in ops if (p / "tests" / (p.name + "_test.h")).is_file())))'
 }
 
 # The initial cd made OLDPWD the caller's directory. Resolve a relative

@@ -40,7 +40,7 @@ def test_smoke_requires_at_least_one_changed_path(tmp_path, content):
         assert "PR changed-file list is empty" in result.stderr
 
 
-@pytest.mark.parametrize("mode", ["relative", "absolute", "operator"])
+@pytest.mark.parametrize("mode", ["relative", "absolute", "operator", "all"])
 def test_smoke_resolves_caller_filelist_before_switching_roots(tmp_path, mode):
     bash = shutil.which("bash")
     if not bash:
@@ -54,9 +54,14 @@ def test_smoke_resolves_caller_filelist_before_switching_roots(tmp_path, mode):
     tests = repo / "src/fft1_d/tests"
     tests.mkdir(parents=True)
     (tests / "fft1_d_test.h").touch()
+    if mode == "all":
+        for folder in ("common", "helper"):
+            extra = repo / "src" / folder / "tests"
+            extra.mkdir(parents=True)
+            (extra / "common_test.h").touch()
     manifest = tmp_path / "changed files.txt"
     manifest.write_bytes(b"src/fft1_d/tests/fft1_d_test.h\n")
-    args = {"relative": manifest.name, "absolute": str(manifest), "operator": "fft1_d"}
+    args = {"relative": manifest.name, "absolute": str(manifest), "operator": "fft1_d", "all": "all"}
     argument = args.get(mode)
     assert argument is not None
     run = subprocess.run(
@@ -69,7 +74,7 @@ def test_smoke_resolves_caller_filelist_before_switching_roots(tmp_path, mode):
         check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "suite: fft1_d" in run.stdout
+    assert "suite: fft1_d" in run.stdout.splitlines()
 
 
 def test_missing_caller_manifest_does_not_read_repository_namesake(tmp_path):
