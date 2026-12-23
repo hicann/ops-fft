@@ -11,6 +11,8 @@
 #ifndef FFT1_D_B_TILING_GUARD_H
 #define FFT1_D_B_TILING_GUARD_H
 
+#include <cstdint>
+
 #include "fft1_d_b_tilingdata.h"
 
 #ifndef __aicore__
@@ -21,29 +23,54 @@
 #endif
 #endif
 
+constexpr int32_t FFT_B_MIN_N = 256;
+constexpr int32_t FFT_B_MAX_N = 16384;
+constexpr int32_t FFT_B_MERGE_N_8K = 8192;
+constexpr int32_t FFT_B_EXPECTED_ITER_COUNT = 2;
+constexpr int32_t FFT_B_RADIX_16 = 16;
+constexpr int32_t FFT_B_RADIX_32 = 32;
+constexpr int32_t FFT_B_RADIX_64 = 64;
+
+__aicore__ inline bool IsSupportedFft1DBRadix(int32_t radix)
+{
+    return radix == FFT_B_RADIX_16 || radix == FFT_B_RADIX_32 || radix == FFT_B_RADIX_64;
+}
+
 /**
- * fft_b 核函数 tiling 入口校验（issue #849，对齐 #841 ValidateFft1DNTiling 口径）：
- * - fft_n <= 0 或 fft_n / 256 == 0（即 [-255, 255] 全域）直接拒绝，兜底值 128 会
- *   自引入 batch_size_bulk = FFT_B_BULK_SUBBLOCK_BUDGET / (fft_n / 256) 的除零；
- * - iter_count != 2 直接拒绝（issue #902）：AIC/VEC 跨核同步协议仅对两级分解平衡，
- *   CUBE 侧每组循环对 flag 0 做 iter_count 次 WaitFlagDev，VEC 侧每组仅 2 次
- *   FftsCrossCoreSync，iter_count >= 3 时第 3 次 Wait 无配对 Set 将永久死等
- *   （内核计算分支亦仅覆盖 it==0 与 it==1 且 iter_count==2 两档）；仅放行
- *   iter_count == 2 同时消除原上界放行域内 tiling_para[4 + it] 越界读穿
- *   tiling GM 缓冲的隐患（host 正常路径 InitRadixB 恒产出两级分解）；
- * - batch_size <= 0：batch 分桶 B_num = batch_size / batch_size_bulk 与
- *   batchRemain 的语义非法，沿用 #849 口径直接拒绝。
+ * fft_b 核函数 tiling 入口校验（对齐 InitRadixB 档位表与 CUBE/VEC 内核约束）：
+ * - tiling_para 判空；
+ * - fft_n 仅放行 [256, 16384] 内的 2 的幂次：既避免 [-255, 255] 下 fft_n/256 == 0，
+ *   又避免 fft_n >= 3145984 时 batch_size_bulk = 12288 / (fft_n / 256) == 0 导致
+ *   CUBE/VEC 两侧 B_num = batch_size / batch_size_bulk 除零，以及非 2 的幂次/超域输入；
+ * - batch_size > 0 且 iter_count == 2（保证两级分解下 AIC/VEC 跨核同步计数配对）；
+ * - radix0 = tiling_para[4]、radix1 = tiling_para[5] 仅放行 {16, 32, 64}，且满足：
+ *   fft_n ∈ {8192, 16384} 时 radix0 == 64 && radix1 == 64；其余档位 radix0 * radix1 == fft_n，
+ *   防止非法/零/负/超界 radix 引起 L1/L0 越界或 step_ppmatmul_0_1 中 batch_num <= 0 死循环。
  * 校验失败由 CUBE/VEC 分支在任何核间同步前对称早退。
  */
 __aicore__ inline bool ValidateFft1DBTiling(const __gm__ int32_t *tiling_para)
 {
+    if (tiling_para == nullptr) {
+        return false;
+    }
     const int32_t fftN = tiling_para[0];
     const int32_t batchSize = tiling_para[1];
     const int32_t iterCount = tiling_para[3];
-    if (fftN <= 0 || fftN / 256 == 0 || batchSize <= 0 || iterCount != 2) {
+    if (fftN < FFT_B_MIN_N || fftN > FFT_B_MAX_N || (fftN & (fftN - 1)) != 0) {
         return false;
     }
-    return true;
+    if (batchSize <= 0 || iterCount != FFT_B_EXPECTED_ITER_COUNT) {
+        return false;
+    }
+    const int32_t radix0 = tiling_para[4];
+    const int32_t radix1 = tiling_para[5];
+    if (!IsSupportedFft1DBRadix(radix0) || !IsSupportedFft1DBRadix(radix1)) {
+        return false;
+    }
+    if (fftN == FFT_B_MERGE_N_8K || fftN == FFT_B_MAX_N) {
+        return radix0 == FFT_B_RADIX_64 && radix1 == FFT_B_RADIX_64;
+    }
+    return radix0 * radix1 == fftN;
 }
 
 #endif  // FFT1_D_B_TILING_GUARD_H

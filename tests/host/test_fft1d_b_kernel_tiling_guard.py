@@ -23,34 +23,56 @@ DRIVER_CPP = r"""#include <cassert>
 #define __aicore__
 #include "fft1_d_b_tiling_guard.h"
 
-static bool Check(int32_t fftN, int32_t batchSize, int32_t iterCount)
+static bool Check(int32_t fftN, int32_t batchSize, int32_t iterCount, int32_t radix0, int32_t radix1)
 {
-    int32_t tiling[16] = {fftN, batchSize, 0, iterCount};
+    int32_t tiling[16] = {fftN, batchSize, -1, iterCount, radix0, radix1};
     return ValidateFft1DBTiling(tiling);
 }
 
 int main()
 {
-    assert(Check(256, 1, 2));
-    assert(Check(16384, 8, 2));
-    assert(Check(4096, 3, 2));
+    assert(!ValidateFft1DBTiling(nullptr));
 
-    assert(!Check(255, 1, 2));
-    assert(!Check(128, 1, 2));
-    assert(!Check(0, 1, 2));
-    assert(!Check(-1, 1, 2));
-    assert(!Check(-256, 1, 2));
+    assert(Check(256, 1, 2, 16, 16));
+    assert(Check(512, 2, 2, 16, 32));
+    assert(Check(1024, 1, 2, 16, 64));
+    assert(Check(2048, 4, 2, 32, 64));
+    assert(Check(4096, 3, 2, 64, 64));
+    assert(Check(8192, 2, 2, 64, 64));
+    assert(Check(16384, 8, 2, 64, 64));
 
-    assert(!Check(256, 0, 2));
-    assert(!Check(256, -1, 2));
+    assert(!Check(255, 1, 2, 16, 16));
+    assert(!Check(128, 1, 2, 16, 16));
+    assert(!Check(0, 1, 2, 16, 16));
+    assert(!Check(-1, 1, 2, 16, 16));
+    assert(!Check(-256, 1, 2, 16, 16));
+    assert(!Check(300, 1, 2, 16, 16));
+    assert(!Check(768, 1, 2, 16, 32));
+    assert(!Check(32768, 1, 2, 64, 64));
+    assert(!Check(3145984, 1, 2, 64, 64));
+    assert(!Check(4194304, 1, 2, 64, 64));
 
-    assert(!Check(256, 1, 1));
-    assert(!Check(256, 1, 0));
-    assert(!Check(256, 1, -2));
-    assert(!Check(256, 1, 3));
-    assert(!Check(16384, 8, 10));
-    assert(!Check(4096, 3, 5));
-    assert(!Check(256, 1, 11));
+    assert(!Check(256, 0, 2, 16, 16));
+    assert(!Check(256, -1, 2, 16, 16));
+
+    assert(!Check(256, 1, 1, 16, 16));
+    assert(!Check(256, 1, 0, 16, 16));
+    assert(!Check(256, 1, -2, 16, 16));
+    assert(!Check(256, 1, 3, 16, 16));
+    assert(!Check(16384, 8, 10, 64, 64));
+    assert(!Check(4096, 3, 5, 64, 64));
+    assert(!Check(256, 1, 11, 16, 16));
+
+    assert(!Check(256, 1, 2, 0, 16));
+    assert(!Check(256, 1, 2, 16, 0));
+    assert(!Check(256, 1, 2, -16, 16));
+    assert(!Check(256, 1, 2, 8, 32));
+    assert(!Check(256, 1, 2, 16, 512));
+    assert(!Check(4096, 1, 2, 32, 128));
+    assert(!Check(256, 1, 2, 16, 32));
+    assert(!Check(4096, 1, 2, 32, 64));
+    assert(!Check(8192, 1, 2, 32, 64));
+    assert(!Check(16384, 1, 2, 32, 64));
 
     std::cout << "FFT_B_TILING_GUARD_PASS\n";
     return 0;
@@ -59,7 +81,7 @@ int main()
 
 
 def test_fft1d_b_tiling_guard_rejects_invalid_tiling(tmp_path):
-    """ValidateFft1DBTiling rejects fft_n/256==0, bad batch_size and iter_count != 2."""
+    """ValidateFft1DBTiling rejects out-of-range fftN, bad batch/iter, and invalid radix pairs."""
     compiler = shutil.which("g++")
     if compiler is None:
         pytest.skip("g++ required for fft_b tiling guard test")
