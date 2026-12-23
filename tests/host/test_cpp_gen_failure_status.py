@@ -32,7 +32,12 @@ def probe(tmp_path_factory):
     source.write_text(
         '#include "test_common.h"\n'
         "namespace OpsFftTest { TestStats g_global_stats; std::vector<std::string> g_failed_cases; }\n"
-        'int main() { OpsFftTest::BatchGenAllData(OpsFftTest::GetDataRoot("op"), ""); return 0; }\n',
+        'int main(int argc, char**) {\n'
+        '    if (argc > 1) {\n'
+        '        auto result = OpsFftTest::BatchCompareAllData(OpsFftTest::GetDataRoot("op"));\n'
+        '        return result.cases.at("empty").detail.empty() && result.cases.at("next").detail == "ok" ? 0 : 1;\n'
+        '    }\n'
+        '    OpsFftTest::BatchGenAllData(OpsFftTest::GetDataRoot("op"), ""); return 0; }\n',
         encoding="utf-8",
     )
     executable = directory / "probe"
@@ -62,3 +67,13 @@ def test_gen_failure_reports_real_exit_status(probe, tmp_path):
         [str(probe)], env=env, text=True, capture_output=True, check=False
     )
     assert "[ERROR] gen_data.py failed (exit=3)" in run.stderr, run.stderr
+
+
+def test_compare_accepts_empty_and_unspaced_details(probe, tmp_path):
+    data = tmp_path / "op/tests/op_data"
+    data.mkdir(parents=True)
+    (data / "compare_data.py").write_text(
+        'print("[FAIL] empty:")\nprint("[PASS] next:ok")\n', encoding="utf-8"
+    )
+    env = dict(os.environ, OPS_FFT_TEST_DATA_ROOT=str(tmp_path))
+    subprocess.run([str(probe), "compare"], env=env, check=True)

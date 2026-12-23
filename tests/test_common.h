@@ -496,26 +496,14 @@ inline BatchCompareOutcome BatchCompareAllData(const std::string& data_dir,
     std::istringstream iss(output);
     std::string line;
     while (std::getline(iss, line)) {
-        if (line.empty()) continue;
-        bool passed = false;
-        std::string name, detail;
-        if (line.find("[PASS]") == 0) {
-            passed = true;
-            size_t name_start = 7;
-            size_t colon = line.find(':', name_start);
-            if (colon != std::string::npos) {
-                name = line.substr(name_start, colon - name_start);
-                detail = line.substr(colon + 2);
-            }
-        } else if (line.find("[FAIL]") == 0) {
-            passed = false;
-            size_t name_start = 7;
-            size_t colon = line.find(':', name_start);
-            if (colon != std::string::npos) {
-                name = line.substr(name_start, colon - name_start);
-                detail = line.substr(colon + 2);
-            }
-        }
+        const bool passed = line.find("[PASS]") == 0;
+        if (!passed && line.find("[FAIL]") != 0) continue;
+        const size_t name_start = 7;
+        const size_t colon = line.find(':', name_start);
+        if (colon == std::string::npos) continue;
+        std::string name = line.substr(name_start, colon - name_start);
+        std::string detail = line.substr(colon + 1);
+        if (!detail.empty() && detail.front() == ' ') detail.erase(0, 1);
         if (!name.empty()) {
             while (!name.empty() && name.back() == ' ') name.pop_back();
             while (!name.empty() && name.front() == ' ') name.erase(name.begin());
