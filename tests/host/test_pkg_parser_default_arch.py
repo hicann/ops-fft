@@ -66,6 +66,24 @@ def _make_config(tmp_path: Path, default_arch: str) -> Path:
     return cfg
 
 
+def test_manifest_children_cannot_inherit_module_name_as_path(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    opts = PKG_PARSER.ParseOption(os_arch="", pkg_version="", build_type="", package_check=False)
+    env = PKG_PARSER.ParseEnv({}, opts, str(tmp_path), str(tmp_path))
+    for tag, child, parse in (
+        ("dir_info", "path", PKG_PARSER.parse_dir_info_elements),
+        ("file_info", "file", PKG_PARSER.parse_file_info_elements),
+    ):
+        for attrs in ("", 'value="  "'):
+            root = ET.fromstring(f'<root><{tag} value="ops_fft"><{child} {attrs}/></{tag}></root>')
+            block = PKG_PARSER.make_loaded_block_element(root)
+            with pytest.raises(PKG_PARSER.PackageError, match="value"):
+                list(parse(block, {}, {}, env))
+
+
 def test_directory_deduplication_preserves_install_scopes():
     runtime = {"value": "lib", "install_type": "run"}
     development = dict(runtime, install_type="devel")

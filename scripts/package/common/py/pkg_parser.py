@@ -701,6 +701,11 @@ def evaluate_info(info: Dict[str, str],
     }
 
 
+def _require_manifest_path(element: ET.Element):
+    if not element.get("value", "").strip():
+        raise PackageError(f"Missing value for manifest element {element.tag}")
+
+
 def parse_dir_info_elements(loaded_block: LoadedBlockElement,
                             default_config: Dict[str, str],
                             package_attr: PackageAttr,
@@ -713,6 +718,7 @@ def parse_dir_info_elements(loaded_block: LoadedBlockElement,
         dir_config.update(item.attrib)
         dir_config['module'] = dir_config.get('value')
         for sub_item in list(item):
+            _require_manifest_path(sub_item)
             dir_info = dir_config.copy()
             dir_info.update(sub_item.attrib)
             dir_info = evaluate_info(dir_info, loaded_block, env.env_dict)
@@ -957,6 +963,7 @@ def parse_file_info_elements(loaded_block: LoadedBlockElement,
         )
 
         for sub_item in list(file_info_ele):
+            _require_manifest_path(sub_item)
             yield from parse_file_element(
                 sub_item, file_config, loaded_block, package_attr, env
             )
