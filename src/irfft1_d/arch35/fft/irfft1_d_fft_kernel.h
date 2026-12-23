@@ -51,8 +51,9 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void FftC2RHermitianExpan
 
         if (k < D) {
             int64_t inFloatIdx = (b * D + k) * 2;
+            const bool isRealOnlyBin = (k == 0) || ((fftN % 2 == 0) && (k == fftN / 2));
             gm_workspace[outFloatIdx]     = gm_input[inFloatIdx];
-            gm_workspace[outFloatIdx + 1] = gm_input[inFloatIdx + 1];
+            gm_workspace[outFloatIdx + 1] = isRealOnlyBin ? 0.0f : gm_input[inFloatIdx + 1];
         } else {
             int64_t i = fftN - k;
             if (i >= 1 && i < D) {
