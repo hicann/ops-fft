@@ -123,4 +123,15 @@ if [ "${ver_check_status}" != "FAIL" ] || [ "${VerCheckStatus}" != "FAIL" ]; the
     exit 1
 fi
 
+# 算子与版本号之间存在空格时仍按语义比较
+assert_status 'required_package_runtime_version=">= 8.5"' "9.0.0" "runtime" "SUCC"
+assert_status 'required_package_runtime_version=">= 8.5"' "8.0.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version="> 8.5"' "9.0.0" "runtime" "SUCC"
+assert_status 'required_package_runtime_version="<= 9.0"' "9.5.0" "runtime" "FAIL"
+
+# 缺少逗号或包含多余逗号的畸形区间必须显式 FAIL
+assert_status 'required_package_runtime_version="[8.0]"' "8.5.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version="(8.0)"' "8.5.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version="[8.0,9.0,10.0]"' "8.5.0" "runtime" "FAIL"
+
 echo "test_check_pkg_ver_deps: PASS"

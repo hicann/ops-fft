@@ -503,6 +503,14 @@ version_valid() {
     start=$(printf '%s' "$start" | cut -d"-" -f1 | cut -d"." -f-3)
     end=$(printf '%s' "$end" | cut -d"-" -f1 | cut -d"." -f-3)
 
+    if echo "$clean_ver_range" | grep -Eq "^(\[|\().*(\]|\))$"; then
+        case "$new_ver_range" in
+            *,*,*) return 1 ;;
+            *,*) ;;
+            *) return 1 ;;
+        esac
+    fi
+
     if  echo $clean_ver_range | grep -Eq "^\[.*\]$" ; then
         # 闭合区间 [a,b]={x|a<=x<=b}
         if  version_ge $ver $start  && version_le $ver $end ; then
@@ -549,6 +557,7 @@ check_one_version_constraint() {
         \<*)  op=lt; operand="${constraint#\<}" ;;
         *)    op=ge; operand="${constraint}" ;;
     esac
+    operand="${operand#"${operand%%[![:space:]]*}"}"
     operand=$(printf '%s' "${operand}" | cut -d"-" -f1 | cut -d"." -f-3)
     case "${operand}" in
         ""|*[!0-9.]*) return 1 ;;
