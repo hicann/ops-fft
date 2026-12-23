@@ -69,6 +69,14 @@ extern "C" __global__ __aicore__ void dft(__gm__ T_INPUT *__restrict__ gm_a, __g
         K0 = 128;
     }
 
+    // Match FftDftTilingGuard::IsValidFftDftTiling contract after defaulting zero tiles to 128.
+    constexpr int32_t kMaxTile = FFT_L0AB_PINGPONG_LEN / 16;
+    const int32_t blockNum = static_cast<int32_t>(AscendC::GetBlockNum());
+    if (batchSize <= 0 || M <= 0 || N <= 0 || K <= 0 || blockNum <= 0 ||
+        M0 <= 0 || N0 <= 0 || K0 <= 0 || M0 > kMaxTile || N0 > kMaxTile) {
+        return;
+    }
+
     int32_t m_loop = static_cast<int32_t>((static_cast<int64_t>(M) + M0 - 1) / M0);
     if (m_loop == 0) {
         m_loop = 1;
@@ -93,7 +101,7 @@ extern "C" __global__ __aicore__ void dft(__gm__ T_INPUT *__restrict__ gm_a, __g
     int32_t ping_flag_fix = 1;
 
     for (int32_t loop_idx = 0; loop_idx < loop; loop_idx++) {
-        if (loop_idx % AscendC::GetBlockNum() != AscendC::GetBlockIdx()) {
+        if (loop_idx % blockNum != AscendC::GetBlockIdx()) {
             continue;
         }
 
