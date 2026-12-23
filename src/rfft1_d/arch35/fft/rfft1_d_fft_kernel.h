@@ -88,6 +88,69 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void FftR2COddPackRealToC
     }
 }
 
+// A partial sum may overflow before later terms cancel. The retry reserves
+// four bits for at most seven complex terms and restores the scale after rotation.
+template <bool scaled>
+__simt_callee__ inline void R2CButterfly(
+    __gm__ float *inputBuf, __gm__ float *dftMat, __gm__ float *twMat,
+    int32_t radix, int64_t M, bool rotate, float &resultRe, float &resultIm)
+{
+    constexpr float guard = 16.0f;
+    resultRe = 0.0f;
+    resultIm = 0.0f;
+
+    for (int32_t v = 0; v < radix; v++) {
+        float wrRe = dftMat[v];
+        float wrIm = dftMat[radix + v];
+        int64_t xFloatIdx = v * M * 2;
+        float xRe = inputBuf[xFloatIdx];
+        float xIm = inputBuf[xFloatIdx + 1];
+        if constexpr (scaled) {
+            xRe *= 1.0f / guard;
+            xIm *= 1.0f / guard;
+        }
+        float mulRe = 0.0f;
+        float mulIm = 0.0f;
+        ComplexMul(wrRe, wrIm, xRe, xIm, mulRe, mulIm);
+        resultRe += mulRe;
+        resultIm += mulIm;
+    }
+
+    if (rotate) {
+        float tRe = twMat[0];
+        float tIm = twMat[M];
+
+        float tmpRe = 0.0f;
+        float tmpIm = 0.0f;
+        ComplexMul(resultRe, resultIm, tRe, tIm, tmpRe, tmpIm);
+        resultRe = tmpRe;
+        resultIm = tmpIm;
+    }
+
+    if constexpr (scaled) {
+        resultRe *= guard;
+        resultIm *= guard;
+    }
+}
+
+__simt_callee__ inline void R2CCombinePostBin(
+    float xeRe, float xeIm, float xoRe, float xoIm, float wkRe, float wkIm, float &outRe, float &outIm)
+{
+    constexpr float maxFloat = 0x1.fffffep127f;
+    float mulRe = 0.0f;
+    float mulIm = 0.0f;
+    ComplexMul(wkRe, wkIm, xoRe, xoIm, mulRe, mulIm);
+    outRe = xeRe + mulRe;
+    outIm = xeIm + mulIm;
+    if (!(outRe >= -maxFloat && outRe <= maxFloat && outIm >= -maxFloat && outIm <= maxFloat)) {
+        float scaledMulRe = 0.0f;
+        float scaledMulIm = 0.0f;
+        ComplexMul(wkRe, wkIm, xoRe * 0.5f, xoIm * 0.5f, scaledMulRe, scaledMulIm);
+        outRe = (xeRe * 0.5f + scaledMulRe) * 2.0f;
+        outIm = (xeIm * 0.5f + scaledMulIm) * 2.0f;
+    }
+}
+
 __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void FftR2CStockhamForwardStage(
     __gm__ float * __restrict__ inputBuf,
     __gm__ float * __restrict__ outputBuf,
@@ -110,26 +173,16 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void FftR2CStockhamForwar
         int64_t u = rem / M;
         int64_t n2 = rem - u * M;
 
+        auto input = inputBuf + (batchIdx * radix * M + n2) * 2;
+        auto weights = dftMat + 2 * u * radix;
+        bool rotate = step < radixListLen - 1;
+        auto twiddle = rotate ? (twMat + 2 * u * M + n2) : nullptr;
         float resultRe = 0.0f;
         float resultIm = 0.0f;
-
-        for (int64_t v = 0; v < radix; v++) {
-            float wrRe = dftMat[(2 * u) * radix + v];
-            float wrIm = dftMat[(2 * u + 1) * radix + v];
-            int64_t xFloatIdx = (batchIdx * radix * M + v * M + n2) * 2;
-            float xRe = inputBuf[xFloatIdx];
-            float xIm = inputBuf[xFloatIdx + 1];
-            resultRe += wrRe * xRe - wrIm * xIm;
-            resultIm += wrRe * xIm + wrIm * xRe;
-        }
-
-        if (step < radixListLen - 1) {
-            float tRe = twMat[(2 * u) * M + n2];
-            float tIm = twMat[(2 * u + 1) * M + n2];
-            float tmpRe = resultRe * tRe - resultIm * tIm;
-            float tmpIm = resultRe * tIm + resultIm * tRe;
-            resultRe = tmpRe;
-            resultIm = tmpIm;
+        R2CButterfly<false>(input, weights, twiddle, radix, M, rotate, resultRe, resultIm);
+        constexpr float maxFloat = 0x1.fffffep127f;
+        if (!(resultRe >= -maxFloat && resultRe <= maxFloat && resultIm >= -maxFloat && resultIm <= maxFloat)) {
+            R2CButterfly<true>(input, weights, twiddle, radix, M, rotate, resultRe, resultIm);
         }
 
         int64_t outComplexIdx = (batchIdx * radix + u) * M + n2;
@@ -220,11 +273,12 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void FftR2CPostProcess(
             float X_o_Re = RfftHalfSum(zkIm, -znkIm);
             float X_o_Im = RfftHalfSum(znkRe, -zkRe);
 
-            float mulRe, mulIm;
-            ComplexMul(wkRe, wkIm, X_o_Re, X_o_Im, mulRe, mulIm);
+            float outRe = 0.0f;
+            float outIm = 0.0f;
+            R2CCombinePostBin(X_e_Re, X_e_Im, X_o_Re, X_o_Im, wkRe, wkIm, outRe, outIm);
 
-            gm_output[outFloatIdx]     = X_e_Re + mulRe;
-            gm_output[outFloatIdx + 1] = X_e_Im + mulIm;
+            gm_output[outFloatIdx]     = outRe;
+            gm_output[outFloatIdx + 1] = outIm;
         }
     }
 }
