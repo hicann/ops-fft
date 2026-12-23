@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "fft_common_core.h"
+#include "fft_real_root.h"
 
 // radix-2 族（fft_b/fft_n）host 侧 W/T 矩阵生成公共实现（!131 codecheck 重复代码收敛：
 // 两入口原各持一份逐字重复实现，仅注释与换行差异；!102 codecheck 跨文件同构块收敛先例）
@@ -40,18 +41,19 @@ inline bool ComputeWMatrixTotalPairs(uint32_t radix, size_t& totalPairs)
 inline void FillWMatrixRadix2(
     std::vector<float>& matrix, uint32_t radix, bool forward, bool isLastIter, size_t totalPairs)
 {
-    const double sign = forward ? -1.0 : 1.0;
+    const double sign = forward ? 1.0 : -1.0;
     const size_t r = static_cast<size_t>(radix);
     for (size_t k = 0; k < totalPairs; ++k) {
         const size_t i = k / r;
         const size_t j = k % r;
         const size_t row0 = isLastIter ? i : (2 * i);
         const size_t row1 = isLastIter ? (i + r) : (2 * i + 1);
-        const double negAngle = -1.0 * K_2PI / static_cast<double>(r) * static_cast<double>(i) * static_cast<double>(j);
-        const float cosVal = static_cast<float>(cos(negAngle));
+        float cosVal = 0.0f;
+        float sinVal = 0.0f;
+        RealFftRoot(static_cast<int64_t>(i) * static_cast<int64_t>(j), static_cast<int64_t>(r), sign, cosVal, sinVal);
         matrix[row0 * 2 * r + j] = cosVal;
-        matrix[row0 * 2 * r + r + j] = static_cast<float>(sin(negAngle) * sign);
-        matrix[row1 * 2 * r + j] = static_cast<float>(sin(-negAngle) * sign);
+        matrix[row0 * 2 * r + r + j] = sinVal;
+        matrix[row1 * 2 * r + j] = (sinVal == 0.0f) ? 0.0f : -sinVal;
         matrix[row1 * 2 * r + r + j] = cosVal;
     }
 }
@@ -94,18 +96,19 @@ inline std::vector<float> InitTMatrix(const std::vector<uint32_t>& radixVec, uin
     if (radix > std::numeric_limits<size_t>::max() / 2 || (radix * 2) > std::numeric_limits<size_t>::max() / tempCol) {
         return {};
     }
+    const size_t periodSize = radix * tempCol;
+    if (periodSize > static_cast<size_t>(std::numeric_limits<int64_t>::max())) {
+        return {};
+    }
     const size_t size = radix * 2 * tempCol;
     std::vector<float> matrix(size, 0.f);
 
-    // Formula: angle = -2*pi/(radix * tempCol) * i * j
-    const double angle_base = -1.0 * K_2PI / (static_cast<double>(radix) * static_cast<double>(tempCol));
-
+    const int64_t period = static_cast<int64_t>(periodSize);
     for (size_t i = 0; i < radix; ++i) {
         for (size_t j = 0; j < tempCol; ++j) {
             // Layout: [2*i*tempCol + j] for real, [(2*i+1)*tempCol + j] for imag
-            const double angle = angle_base * static_cast<double>(i) * static_cast<double>(j);
-            matrix[2 * i * tempCol + j] = static_cast<float>(cos(angle));
-            matrix[(2 * i + 1) * tempCol + j] = static_cast<float>(sin(angle));
+            RealFftRoot(static_cast<int64_t>(i) * static_cast<int64_t>(j), period, -1.0, matrix[2 * i * tempCol + j],
+                        matrix[(2 * i + 1) * tempCol + j]);
         }
     }
     return matrix;

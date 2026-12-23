@@ -18,6 +18,7 @@
 
 #include "../irfft1_d.h"
 #include "fft_common_core.h"
+#include "fft_real_root.h"
 #include "irfft1_d_dft_tilingdata.h"
 #include "irfft1_d_dft_kernel.h"
 
@@ -46,8 +47,7 @@ static std::vector<float> GenerateDftMatrixC2R(int64_t fftN, bool isForward)
     std::vector<float> cosTable(fftN);
     std::vector<float> sinTable(fftN);
     for (int64_t i = 0; i < fftN; i++) {
-        cosTable[i] = static_cast<float>(cos(K_2PI * i / fftN));
-        sinTable[i] = static_cast<float>(sin(K_2PI * i / fftN));
+        RealFftRoot(i, fftN, 1.0, cosTable[i], sinTable[i]);
     }
 
     for (int64_t i = 0; i < fftN; i++) {

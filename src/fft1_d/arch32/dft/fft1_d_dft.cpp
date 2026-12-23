@@ -24,6 +24,7 @@
 
 #include "../../fft1_d.h"
 #include "fft_common_core.h"
+#include "fft_real_root.h"
 #include "fft1_d_dft_tilingdata.h"
 #include "fft1_d_dft_kernel.h"
 
@@ -45,8 +46,7 @@ static std::vector<float> BuildRotationMatrix(uint32_t nDoing)
     std::vector<float> cosTable(fftN);
     std::vector<float> sinTable(fftN);
     for (int64_t i = 0; i < fftN; i++) {
-        cosTable[i] = cos(K_2PI * i / fftN);
-        sinTable[i] = sin(K_2PI * i / fftN);
+        RealFftRoot(i, fftN, 1.0, cosTable[i], sinTable[i]);
     }
     for (int64_t i = 0; i < fftN; i++) {
         for (int64_t j = 0; j < fftN; j++) {

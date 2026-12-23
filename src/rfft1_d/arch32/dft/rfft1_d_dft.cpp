@@ -18,6 +18,7 @@
 
 #include "../rfft1_d.h"
 #include "fft_common_core.h"
+#include "fft_real_root.h"
 #include "rfft1_d_dft_tilingdata.h"
 #include "rfft1_d_dft_kernel.h"
 
@@ -45,9 +46,7 @@ static std::vector<float> GenerateDftMatrixR2C(int64_t fftN)
 
     for (int64_t i = 0; i < M; i++) {
         for (int64_t j = 0; j < fftN / 2 + 1; j++) {
-            double angle = -2.0 * K_PI * i * j / fftN;
-            dftMatrix[i * N + 2 * j] = static_cast<float>(cos(angle));
-            dftMatrix[i * N + 2 * j + 1] = static_cast<float>(sin(angle));
+            RealFftRoot(i * j, fftN, -1.0, dftMatrix[i * N + 2 * j], dftMatrix[i * N + 2 * j + 1]);
         }
     }
 
