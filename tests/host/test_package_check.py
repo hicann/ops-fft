@@ -69,7 +69,8 @@ def test_move_requires_destination_directory():
     assert get_missing_dir_set([directory, item]) == set()
 
 
-def test_conflicting_generated_files_leave_existing_output_intact(tmp_path, monkeypatch):
+@pytest.mark.parametrize("second", ["./fft.info", "fft.info/nested.h"])
+def test_conflicting_generated_files_leave_existing_output_intact(tmp_path, monkeypatch, second):
     from types import SimpleNamespace
 
     monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
@@ -78,7 +79,7 @@ def test_conflicting_generated_files_leave_existing_output_intact(tmp_path, monk
     output = build / "fft.info"
     output.write_bytes(b"previous")
     items = [{"value": "fft.info", "content": {"arch": "arm"}},
-             {"value": "./fft.info", "content": {"arch": "x86"}}]
+             {"value": second, "content": {"arch": "x86"}}]
     config = SimpleNamespace(default_config={}, generate_infos=items)
     args = SimpleNamespace(check_size="False", pkg_output_dir="")
     monkeypatch.setattr(PACKAGE, "get_compress_cmd", lambda *_: "fft.run")

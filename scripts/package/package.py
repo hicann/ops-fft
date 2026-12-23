@@ -21,6 +21,7 @@ from collections import namedtuple
 from datetime import datetime, timezone
 from functools import partial
 from itertools import chain
+from pathlib import Path
 from typing import Dict, Iterator, List, Set, Tuple, TextIO
 import shutil
 
@@ -328,6 +329,11 @@ def execute_repack_process(xml_config: XmlConfig,
         signature = (item.get("generator", "info"), item["content"])
         if targets.setdefault(path, signature) != signature:
             CommLog.cilog_error("Conflicting generated file: %s", path)
+            return FAIL
+
+    for path in targets:
+        if any(str(parent) in targets for parent in Path(path).parents):
+            CommLog.cilog_error("Generated file used as parent directory: %s", path)
             return FAIL
 
     for item in generated:
