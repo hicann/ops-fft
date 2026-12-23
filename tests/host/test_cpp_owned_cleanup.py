@@ -31,10 +31,16 @@ void run_selected(aclrtStream stream, OpsFftTest::TestStats& stats) {
         [](aclrtStream, const Case&) { return std::getenv("FIXTURE_RUN_FAIL") == nullptr; });
 }
 void run_skipped(aclrtStream, OpsFftTest::TestStats&) { std::exit(99); }
+void run_repeated(aclrtStream stream, OpsFftTest::TestStats& stats) {
+    int calls = 0;
+    OpsFftTest::RunBatchTests(stream, stats, "selected", std::vector<Case>{{"fft_case"}, {"fft_case"}},
+        [&](aclrtStream, const Case&) { return ++calls == 2; });
+}
 struct RegisterFixtures {
     RegisterFixtures() {
         OpsFftTest::TestRegistry::register_test("selected", run_selected);
         OpsFftTest::TestRegistry::register_test("skipped", run_skipped);
+        OpsFftTest::TestRegistry::register_test("repeated", run_repeated);
     }
 } register_fixtures;
 '''
@@ -115,3 +121,14 @@ def test_batch_comparison_preserves_failure(runner, tmp_path, first, second):
     env.pop("FIXTURE_RUN_FAIL", None)
     result = subprocess.run([str(runner)], env=env, capture_output=True, check=False)
     assert result.returncode == 1
+
+
+def test_repeated_case_cannot_hide_failed_callback(runner, tmp_path):
+    data = tmp_path / "selected/tests/selected_data"
+    data.mkdir(parents=True)
+    (data / "gen_data.py").write_text("pass\n", encoding="utf-8")
+    (data / "compare_data.py").write_text("print('[PASS] fft_case: ok')\n", encoding="utf-8")
+    env = dict(os.environ, OPS_FFT_TEST_DATA_ROOT=str(tmp_path), OPS_FFT_TEST_FILTER="repeated")
+    result = subprocess.run([str(runner)], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 1
+    assert result.stdout.count("NPU execution failed") == 1

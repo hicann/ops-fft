@@ -543,17 +543,19 @@ inline void RunBatchTests(aclrtStream stream, TestStats& stats,
         return;
     }
 
-    std::map<std::string, bool> npu_success;
+    std::vector<bool> npu_success;
+    npu_success.reserve(cases.size());
     for (const auto& tc : cases) {
-        npu_success[tc.name] = run_func(stream, tc);
+        npu_success.push_back(run_func(stream, tc));
     }
 
     auto compare = BatchCompareAllData(data_dir, cases_arg);
     const auto& compare_results = compare.cases;
 
-    for (const auto& tc : cases) {
+    for (size_t i = 0; i < cases.size(); ++i) {
+        const auto& tc = cases[i];
         std::cout << "[RUN] " << tc.name << std::endl;
-        if (!npu_success[tc.name]) {
+        if (!npu_success[i]) {
             // 失败原因见上方 run_func 各失败分支的 [ERROR] 诊断输出（issue #400）
             TEST_CASE_FAIL_DETAIL(stats, tc.name, "NPU execution failed (see [ERROR] diagnostics above)");
             continue;
