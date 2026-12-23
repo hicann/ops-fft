@@ -331,3 +331,19 @@ def test_link_conflicts_across_install_operations(group):
     assert PACKAGE.check_path_is_conflict(config) == PACKAGE.FAIL
     link["pkg_inner_softlink"] = "other.info"
     assert PACKAGE.check_path_is_conflict(config) == PACKAGE.SUCCESS
+
+
+def test_optional_file_conflicts_only_when_delivered(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    monkeypatch.setattr(PACKAGE, "DELIVERY_PATH", "release")
+    archive = tmp_path / "release/lib/fft.so"
+    archive.parent.mkdir(parents=True)
+    target = {"value": "raw.so", "rename": "fft.so", "install_path": "lib", "dst_path": "lib", "optional": "true"}
+    link = {"value": "other.so", "install_path": "bin", "pkg_inner_softlink": "lib/fft.so"}
+    config = SimpleNamespace(package_content_list=[link], move_content_list=[target], generate_infos=[])
+    assert list(PACKAGE.parse_install_info([target], "move", [])) == []
+    assert PACKAGE.check_path_is_conflict(config) == PACKAGE.SUCCESS
+    archive.touch()
+    assert PACKAGE.check_path_is_conflict(config) == PACKAGE.FAIL

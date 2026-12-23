@@ -247,19 +247,21 @@ def get_pkg_inner_softlink(target_config) -> List[str]:
     return softlink_str.split(';')
 
 
+def missing_optional_target(item):
+    if item.get("optional") != "true":
+        return False
+    path = os.path.join(TOP_DIR, DELIVERY_PATH, item["dst_path"], get_target_name(item))
+    return not os.path.exists(path)
+
+
 def parse_install_info(infos: List,
                        operate_type,
                        filter_key) -> Iterator[FileItem]:
     """根据配置解析生成安装信息。"""
     for target_config in infos:
         target_name = get_target_name(target_config)
-        if target_config.get("optional") == 'true' and operate_type in ('copy', 'move'):
-            path = os.path.join(TOP_DIR, DELIVERY_PATH, target_config.get('dst_path'))
-            value = os.path.join(TOP_DIR, DELIVERY_PATH, target_config.get('dst_path'), target_name)
-            if not os.path.exists(path):
-                continue
-            if not os.path.exists(value):
-                continue
+        if operate_type in ('copy', 'move') and missing_optional_target(target_config):
+            continue
         if operate_type in ('copy', 'move'):
             relative_path_in_pkg = os.path.join(target_config.get('dst_path'), target_name)
             relative_install_path = path_join(target_config.get('install_path'), target_name)
@@ -364,6 +366,8 @@ def check_path_is_conflict(xml_config):
     install_path_list = set()
     pkg_softlink_list = set()
     for item in chain(xml_config.package_content_list, xml_config.move_content_list, xml_config.generate_infos):
+        if missing_optional_target(item):
+            continue
         if item.get('install_path') is not None:
             target = os.path.join(item['install_path'], get_target_name(item))
             install_path_list.add(os.path.normpath(target))
