@@ -180,7 +180,7 @@ extern std::vector<std::string> g_failed_cases;
             } \
             for (size_t _i = 0; _i < std::min(static_cast<size_t>(length), (actual).size()); ++_i) { \
                 if (!std::isfinite((actual)[_i]) || !std::isfinite((expected)[_i]) || \
-                    !(std::abs((actual)[_i] - (expected)[_i]) <= _tol)) { \
+                    !(std::abs(static_cast<double>((actual)[_i]) - static_cast<double>((expected)[_i])) <= _tol)) { \
                     all_match = false; \
                     first_mismatch = _i; \
                     break; \

@@ -50,6 +50,8 @@ int main(int argc, char** argv)
 
 
 @pytest.mark.parametrize("actual,expected,tolerance,passes", [
+    ("1", "-0x1p-25", "1", False),
+    ("1", "0", "1", True),
     ("3", "3", "0", True),
     ("3.125", "3", "0.25", True),
     ("3.25", "3", "0.25", True),
