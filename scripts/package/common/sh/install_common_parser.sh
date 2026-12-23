@@ -470,7 +470,7 @@ deal_with_existed_dir() {
                 next
             }
             if ($4 ~ install_path_regex) {
-                print $1, $2, $3, $4, $5, $6, $7, $8, "NA", $10, $11, $12, $13, $14, $15
+                print $1, $2, $3, $4, $5, $6, $7, $8, "NA", $10, $11, $12, $13, $14, $15, $16
                 next
             }
             if ($4 !~ install_sub_path_regex) {
@@ -485,7 +485,7 @@ deal_with_existed_dir() {
 
             z = split($4, filepath_list, "/")
             softlink = folder "/" filepath_list[z]
-            print $1, $2, $3, $4, $5, $6, $7, $8, softlink, $10, $11, $12, $13, $14, $15
+            print $1, $2, $3, $4, $5, $6, $7, $8, softlink, $10, $11, $12, $13, $14, $15, $16
         }' "${filelist_path}" > "${filelist_path}.tmp"
     if [ $? -ne 0 ]; then
         log "ERROR" "modify filelist for ${install_path}/${folder} failed!"
