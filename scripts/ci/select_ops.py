@@ -26,6 +26,16 @@ TEST_DEPS = {
     "irfft1_d": (),
     "rfft1_d": ("fft1_d",),
 }
+# The arch32 and arch35 Fft1DApiIntegration suites directly check these real FFT entry points.
+FFT1_D_ENTRY_SOURCES = {
+    "src/rfft1_d/arch32/dft/rfft1_d_dft.cpp",
+    "src/rfft1_d/arch32/r2c_fft/rfft1_d_r2c_fft.cpp",
+    "src/irfft1_d/arch32/dft/irfft1_d_dft.cpp",
+    "src/irfft1_d/arch32/c2r_fft/irfft1_d_c2r_fft.cpp",
+    "src/rfft1_d/arch35/fft/rfft1_d_fft.cpp",
+    "src/irfft1_d/arch35/fft/irfft1_d_fft.cpp",
+    "src/rfft1_d/arch35/fast_dft/rfft1_d_fast_dft.cpp",
+}
 BUILD_TEST_FILES = {
     "tests/CMakeLists.txt",
     "tests/all_tests.cpp.in",
@@ -99,6 +109,8 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     if any(path.startswith(COMMON_SRC_PREFIXES) for path in paths):
         return sorted(available), "all"
     selected = _mapping_ops(paths) & available
+    if "fft1_d" in available and FFT1_D_ENTRY_SOURCES.intersection(paths):
+        selected.add("fft1_d")
     ignored = {"common"}
     unknown = sorted(_mapping_ops(paths) - available - ignored)
     if unknown:

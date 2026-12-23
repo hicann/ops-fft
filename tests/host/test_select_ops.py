@@ -111,3 +111,33 @@ def test_bom_without_a_changed_path_is_not_a_documentation_change(tmp_path, cont
 ])
 def test_parent_components_cannot_hide_shared_changes(tmp_path, path):
     assert run_selector(tmp_path, path) == ["reason=all", "ops=fft1_d,irfft1_d"]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "src/rfft1_d/arch32/dft/rfft1_d_dft.cpp",
+        "src/rfft1_d/arch32/r2c_fft/rfft1_d_r2c_fft.cpp",
+        "src/irfft1_d/arch32/dft/irfft1_d_dft.cpp",
+        "src/irfft1_d/arch32/c2r_fft/irfft1_d_c2r_fft.cpp",
+        "src/rfft1_d/arch35/fft/rfft1_d_fft.cpp",
+        "src/irfft1_d/arch35/fft/irfft1_d_fft.cpp",
+        "src/rfft1_d/arch35/fast_dft/rfft1_d_fast_dft.cpp",
+    ],
+)
+def test_real_fft_entry_selects_fft1_d_checks(tmp_path, changed):
+    owner = changed.split("/")[1]
+    for op in ("fft1_d", owner, "fft2_d"):
+        header = tmp_path / "src" / op / "tests" / f"{op}_test.h"
+        header.parent.mkdir(parents=True)
+        header.touch()
+    changes = tmp_path / "changed.txt"
+    changes.write_text(changed + "\n", encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(changes), "--root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert result.stdout.splitlines() == ["reason=selected", f"ops=fft1_d,{owner}"]
