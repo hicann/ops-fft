@@ -248,7 +248,10 @@ def parse_package_attr_by_args(args: Namespace) -> Dict:
 
 def parse_package_attr(root_ele: ET.Element, args: Namespace) -> Dict:
     """通过根元素解析package_info元素。"""
-    package_info_ele = root_ele.find("package_info")
+    sections = root_ele.findall("package_info")
+    if len(sections) > 1:
+        raise PackageError("Multiple package_info sections in package XML")
+    package_info_ele = sections[0] if sections else None
     return merge_dict(
         DEFAULT_PACKAGE_ATTR,
         parse_package_info(package_info_ele),

@@ -19,6 +19,22 @@ sys.path.insert(0, str(ROOT / "scripts/package"))
 from common.py import pkg_parser as PKG_PARSER  # noqa: E402
 
 
+def test_duplicate_package_sections_do_not_drop_settings():
+    import xml.etree.ElementTree as ET
+    from argparse import Namespace
+
+    import pytest
+
+    root = ET.fromstring(
+        "<root><package_info><parallel>true</parallel></package_info>"
+        "<package_info><package_check>true</package_check></package_info></root>"
+    )
+    with pytest.raises(PKG_PARSER.PackageError, match="package_info"):
+        PKG_PARSER.parse_package_attr(root, Namespace())
+    root.remove(root[0])
+    assert PKG_PARSER.parse_package_attr(root, Namespace())["package_check"]
+
+
 def test_expand_wildcard_uses_literal_delivery_directory(tmp_path):
     delivery = tmp_path / "build[1]"
     for folder, filename in [(delivery, "expected.so"), (tmp_path / "build1", "other.so")]:
