@@ -244,6 +244,9 @@ class Require(NamedTuple):
         result = []
         for version in versions:
             requires = version.to_required_list()
+            # An unrestricted alternative already admits every version.
+            if not requires and isinstance(version, Interval):
+                return []
             result.extend(requires)
 
         return result

@@ -69,6 +69,17 @@ def test_numeric_order_does_not_depend_on_integer_conversion_limit():
     assert vi.Version("8.RC") < vi.Version("8.0")
 
 
+def test_unrestricted_alternative_keeps_unrestricted_requirement():
+    def required(*values):
+        items = [vi.ItemElement("runtime", value) for value in values]
+        config = vi.VersionXml("8.0", "8", {"fft": vi.CompatibleElement(items)})
+        return config.collect_requires("fft")[0].to_required_full_str()
+
+    assert required("(,)", "9.0") == required("(,)")
+    assert required("[8.0,9.0)", "(,)") == required("(,)")
+    assert required("9.0") != required("(,)")
+
+
 def test_version_lt_returns_not_implemented_on_mismatched_type():
     """与非 Version 对象比较应触发 TypeError，而非恒返回 True。"""
     with pytest.raises(TypeError):
