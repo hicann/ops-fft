@@ -353,6 +353,8 @@ class VersionXml(NamedTuple):
 
         for item in compatible.items:
             pkg_name = item.name
+            if not pkg_name or "=" in pkg_name or any(char.isspace() for char in pkg_name):
+                raise CollectRequiresFailed(pkg_name, item.version, "Invalid dependency package name")
             if pkg_name not in requires:
                 requires[pkg_name] = Require(pkg_name=pkg_name, versions=[])
 

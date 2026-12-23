@@ -117,3 +117,15 @@ def test_dependency_interval_must_contain_a_version(value):
         config.collect_requires("fft")
     assert vi.Interval.match("[8.0,8.0]")
     assert vi.Interval.match("[8.9,8.10)")
+
+
+@pytest.mark.parametrize("name", ["", "runtime=alt", "rt lib", "runtime "])
+def test_xml_dependency_requires_a_single_key(name):
+    def collect(key):
+        item = vi.ItemElement(key, "9.0")
+        config = vi.VersionXml("9.0", "9", {"fft": vi.CompatibleElement([item])})
+        return config.collect_requires("fft")
+
+    with pytest.raises(vi.CollectRequiresFailed):
+        collect(name)
+    assert collect("ge-compiler")[0].to_required_full_str() == 'required_package_ge-compiler_version="9.0"'
