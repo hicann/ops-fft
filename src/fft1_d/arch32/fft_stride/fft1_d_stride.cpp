@@ -21,6 +21,7 @@
 
 #include "../../fft1_d.h"
 #include "fft_common_core.h"
+#include "fft_entry_guard.h"
 #include "fft1_d_stride_tilingdata.h"
 #include "fft1_d_stride_kernel.h"
 
@@ -158,9 +159,15 @@ static std::vector<float> BuildFft1DStrideSMatrix(const std::vector<uint32_t>& r
             for (uint32_t m = 0; m < radix * radix; m++) {
                 uint32_t j = m / radix;
                 uint32_t k = m % radix;
-                double angle = -K_2PI * (i + j * pre) * k / (pre * radix);
-                float cos_val = cos(angle);
-                float sin_val = sin(angle);
+                // #1019：相位走 RealFftRoot 精确口径（对齐 #964 mix 宿主表收敛），
+                // index=(i + j*pre)*k 上界 n*radix ≤ 2^24 远小于 int64 域，半周期/
+                // 四分周期相位精确落位 ±1/0。原 sin_val = sin(angle)（angle 为负）
+                // 与 sign=-1 的 imag 输出同值（imag=sin(-θ)），(cos_val, sin_val)
+                // 即 RealFftRoot 的 (real, imag) 输出，isForward 方向翻转分支保留
+                float cos_val;
+                float sin_val;
+                RealFftRoot(static_cast<int64_t>(i + j * pre) * static_cast<int64_t>(k),
+                            static_cast<int64_t>(pre) * radix, -1.0, cos_val, sin_val);
                 size_t base = static_cast<size_t>(offset) +
                               static_cast<size_t>(i) * 4ULL * static_cast<size_t>(radix) * static_cast<size_t>(radix);
                 size_t idx = base + static_cast<size_t>(2 * j) * 2ULL * static_cast<size_t>(radix) + k;
@@ -284,16 +291,10 @@ static aclError AclfftFft1DStrideInner(
 extern "C" aclError aclfftFft1DStride(
     float* x, float* y, uint32_t n, int32_t norm, uint32_t stride, uint32_t batches, int isForward, void* stream)
 {
-    try {
+    // 异常屏障改走公共 FftEntryCatchGuard（issue #1019 批次触碰收敛）：原三段
+    // catch 样板与 r2c_fft5 等入口逐字同构（触碰文件对 DUP-BLOCK 门禁），日志
+    // 文案与返回码语义逐字保留
+    return FftEntryCatchGuard("aclfftFft1DStride", [&]() {
         return AclfftFft1DStrideInner(x, y, n, norm, stride, batches, isForward, stream);
-    } catch (const std::bad_alloc& e) {
-        std::cerr << "[ops-fft] aclfftFft1DStride: host memory allocation failed: " << e.what() << std::endl;
-        return ACL_ERROR_INTERNAL_ERROR;
-    } catch (const std::exception& e) {
-        std::cerr << "[ops-fft] aclfftFft1DStride: unexpected exception: " << e.what() << std::endl;
-        return ACL_ERROR_INTERNAL_ERROR;
-    } catch (...) {
-        std::cerr << "[ops-fft] aclfftFft1DStride: unknown exception" << std::endl;
-        return ACL_ERROR_INTERNAL_ERROR;
-    }
+    });
 }

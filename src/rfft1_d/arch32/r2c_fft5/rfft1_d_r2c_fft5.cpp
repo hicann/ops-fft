@@ -48,11 +48,12 @@
 
 #include "../rfft1_d.h"
 #include "fft_common_core.h"
+#include "fft_entry_guard.h"
 #include "rfft1_d_r2c_fft5_tilingdata.h"
 #include "rfft1_d_r2c_fft5_kernel.h"
 #include "../rfft1_d_r2c_host_common.h"
-#include <complex>
 #include <cmath>
+#include <complex>
 #include <exception>
 #include <new>
 
@@ -65,14 +66,17 @@ static bool GetFft5Factors(uint32_t n, int& halfN, int& n1, int& n2, int& n3, in
         return false;
     halfN = static_cast<int>(n / 2);
     n1 = RfftHost::RootCeil(halfN, 5);
-    // nX <= 0 已覆盖 0（issue #614）：恒假子条件 nX == 0 化简，写法对齐 r2c_fft2
-    if (n1 <= 0) return false;
+    // G.EXP.22 契约守卫（#1020 批次触碰收敛）：n1~n4 由 RootCeil 派生，返回值域
+    // 恒 [1, 2^31]（RootCeil 对 x<=0/k<=0 返回 1），负值不可达，0 值守卫取引擎
+    // 可识别的 == 0 契约形态（原 <= 0 判定行为等价），供下方 halfN / n1 / n2 /
+    // n3 / n4 除法链的除零防御
+    if (n1 == 0) return false;
     n2 = RfftHost::RootCeil(halfN / n1, 4);
-    if (n2 <= 0) return false;
+    if (n2 == 0) return false;
     n3 = RfftHost::RootCeil(halfN / n1 / n2, 3);
-    if (n3 <= 0) return false;
+    if (n3 == 0) return false;
     n4 = RfftHost::RootCeil(halfN / n1 / n2 / n3, 2);
-    if (n4 <= 0) return false;
+    if (n4 == 0) return false;
     n5 = halfN / n1 / n2 / n3 / n4;
     // 因子乘积回等校验（issue #292）：非 2 幂 n 的分解乘积不等于 halfN，显式拒绝
     if (static_cast<int64_t>(n1) * n2 * n3 * n4 * n5 != halfN)
@@ -108,9 +112,14 @@ static void GenerateVectorTwiddle(
         (void)calcNum;
         for (int i = 0; i < calcN; ++i) {
             int64_t k = startIdx + i;
-            double angle = -2 * acos(-1) * static_cast<double>(k) / (static_cast<double>(n) * 2.0);
-            twiddleReal[i] = static_cast<float>(cos(angle) / 2);
-            twiddleImag[i] = static_cast<float>(sin(angle) / 2);
+            // #1020：相位走 RealFftRoot 精确口径（对齐 #964/#1018 宿主表收敛），
+            // sign=-1 输出 (cos, -sin) 即现存 (cos(angle), sin(angle)) 存储约定，
+            // /2 缩放保留
+            float wReal;
+            float wImag;
+            RealFftRoot(k, static_cast<int64_t>(n) * 2, -1.0, wReal, wImag);
+            twiddleReal[i] = wReal / 2;
+            twiddleImag[i] = wImag / 2;
         }
     }
 }
@@ -156,7 +165,6 @@ static void GenerateDftTables(
 static void GenerateTileRotations(
     uint8_t* twiddleBuf, uint32_t n, uint32_t n1, uint32_t n2, uint32_t n3, uint32_t n4, uint32_t n5, int blockNum)
 {
-    typedef std::complex<float> C;
     static constexpr uint32_t vectorTileLength = 4096;
     int row = n1 * n2;
     int col = n3 * n4 * n5;
@@ -172,13 +180,14 @@ static void GenerateTileRotations(
             sizeof(float) * 2ULL +
         static_cast<uint64_t>(blockNum) * 2ULL * vectorTileLength * sizeof(float) * 2ULL + matFloats * sizeof(float);
     auto sbuf = reinterpret_cast<float*>(twiddleBuf + rotOffset);
-    static const double pi = acos(-1);
-    const double denom = static_cast<double>(n) * 2.0;
     for (int j = 0; j < totalNum; ++j) {
-        const double angle = pi * static_cast<double>(j) * static_cast<double>(calcN) * 2.0 / denom;
-        C wk(cos(angle), -sin(angle));
-        sbuf[j] = wk.real();
-        sbuf[totalNum + j] = wk.imag();
+        // #1020：相位走 RealFftRoot 精确口径（对齐 #964/#1018 宿主表收敛），
+        // sign=-1 输出 (cos, -sin) 与现存 (cos(angle), -sin(angle)) 存储约定一致
+        float wReal;
+        float wImag;
+        RealFftRoot(static_cast<int64_t>(j) * calcN, static_cast<int64_t>(n) * 2, -1.0, wReal, wImag);
+        sbuf[j] = wReal;
+        sbuf[totalNum + j] = wImag;
     }
 }
 
@@ -288,16 +297,10 @@ static aclError AclfftRfft1DR2CFft5Inner(float* x, float* y, uint32_t n, uint32_
 
 extern "C" aclError aclfftRfft1DR2CFft5(float* x, float* y, uint32_t n, uint32_t batches, int isForward, void* stream)
 {
-    try {
+    // 异常屏障改走公共 FftEntryCatchGuard（issue #1020 批次触碰收敛）：原三段
+    // catch 样板与 fft_stride 等入口逐字同构（触碰文件对 DUP-BLOCK 门禁），日志
+    // 文案与返回码语义逐字保留
+    return FftEntryCatchGuard("aclfftRfft1DR2CFft5", [&]() {
         return AclfftRfft1DR2CFft5Inner(x, y, n, batches, isForward, stream);
-    } catch (const std::bad_alloc& e) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft5: host memory allocation failed: " << e.what() << std::endl;
-        return ACL_ERROR_INTERNAL_ERROR;
-    } catch (const std::exception& e) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft5: unexpected exception: " << e.what() << std::endl;
-        return ACL_ERROR_INTERNAL_ERROR;
-    } catch (...) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft5: unknown exception" << std::endl;
-        return ACL_ERROR_INTERNAL_ERROR;
-    }
+    });
 }

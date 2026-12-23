@@ -89,19 +89,22 @@ inline void GenerateDft(float *buf, int dftN)
 {
     if (dftN == 0) return;
     if (dftN <= 0) return;
-    static const double pi = acos(-1);
     for (int i = 0; i < dftN; ++i) {
         for (int j = 0; j < dftN; ++j) {
-            std::complex<float> wk(cos(pi * i * j * 2 / dftN), -sin(pi * i * j * 2 / dftN));
+            // #1018：相位走 RealFftRoot 精确口径（对齐 #964 mix 宿主表收敛），
+            // 半周期/四分周期相位精确落位 ±1/0，其余相位先整数化取模再转弧度
+            float wReal;
+            float wImag;
+            RealFftRoot(static_cast<int64_t>(i) * j, dftN, -1.0, wReal, wImag);
             const size_t plane = static_cast<size_t>(dftN) * static_cast<size_t>(dftN);
             const size_t offset = static_cast<size_t>(i) * static_cast<size_t>(dftN) + static_cast<size_t>(j);
             if (Interleaved) {
-                buf[offset * 2U] = wk.real();
-                buf[offset * 2U + 1U] = wk.imag();
+                buf[offset * 2U] = wReal;
+                buf[offset * 2U + 1U] = wImag;
             } else {
-                buf[offset] = wk.real();
-                buf[offset + plane] = wk.imag();
-                buf[offset + plane * 2U] = -wk.imag();
+                buf[offset] = wReal;
+                buf[offset + plane] = wImag;
+                buf[offset + plane * 2U] = -wImag;
             }
         }
     }
@@ -111,14 +114,17 @@ inline void GenerateDftTwiddleMatrix(float *buf, int dftN, int64_t m, int k)
 {
     if (dftN == 0) return;
     if (dftN <= 0 || m <= 0) return;
-    static const double pi = acos(-1);
     for (int i = 0; i < dftN; ++i) {
         for (int j = 0; j < dftN; ++j) {
-            std::complex<float> wk(cos(pi * i * j * 2 / dftN + pi * k * j * 2 / (static_cast<double>(dftN) * m)),
-                                   -sin(pi * i * j * 2 / dftN + pi * k * j * 2 / (static_cast<double>(dftN) * m)));
-            buf[i * dftN + j] = wk.real();
-            buf[i * dftN + j + dftN * dftN] = wk.imag();
-            buf[i * dftN + j + dftN * dftN * 2] = -wk.imag();
+            // #1018：两项相位 2*pi*i*j/dftN 与 pi*k*j*2/(dftN*m) 整数化合并为
+            // 2*pi*j*(i*m+k)/(dftN*m) 后走 RealFftRoot 精确口径，避免浮点式
+            // 两项相位拼接的舍入残差（对齐 #964 mix 宿主表收敛）
+            float wReal;
+            float wImag;
+            RealFftRoot(static_cast<int64_t>(j) * (static_cast<int64_t>(i) * m + k), dftN * m, -1.0, wReal, wImag);
+            buf[i * dftN + j] = wReal;
+            buf[i * dftN + j + dftN * dftN] = wImag;
+            buf[i * dftN + j + dftN * dftN * 2] = -wImag;
         }
     }
 }
@@ -136,12 +142,15 @@ inline void GenerateTwiddle(float *buf, int n, int row, int col)
 {
     if (n == 0) return;
     if (n <= 0) return;
-    static const double pi = acos(-1);
     for (int i = 0; i < row; ++i) {
         for (int j = 0; j < col; ++j) {
-            std::complex<float> wk(cos(pi * i * j * 2 / n), -sin(pi * i * j * 2 / n));
-            buf[i * col + j] = wk.real();
-            buf[i * col + j + n] = wk.imag();
+            // #1018：相位走 RealFftRoot 精确口径（对齐 #964 mix 宿主表收敛），
+            // 半周期/四分周期相位精确落位 ±1/0
+            float wReal;
+            float wImag;
+            RealFftRoot(static_cast<int64_t>(i) * j, n, -1.0, wReal, wImag);
+            buf[i * col + j] = wReal;
+            buf[i * col + j + n] = wImag;
         }
     }
 }
@@ -158,12 +167,25 @@ inline void GenerateGather(uint8_t *gatherBuf, int calcN)
 }
 
 struct BufferSizes {
-    size_t input, output, workspace, twiddle, gather, tiling, eye;
+    // 单行多声明拆分（G.FMT.04 门禁，#1018 批次触碰收敛）：逐字段一行
+    size_t input;
+    size_t output;
+    size_t workspace;
+    size_t twiddle;
+    size_t gather;
+    size_t tiling;
+    size_t eye;
 };
 
 struct DeviceBuffers {
     using Buffer = std::unique_ptr<void, AclrtFreeDeleter>;
-    Buffer input, output, workspace, twiddle, gather, eye, tiling;
+    Buffer input;
+    Buffer output;
+    Buffer workspace;
+    Buffer twiddle;
+    Buffer gather;
+    Buffer eye;
+    Buffer tiling;
 
     aclError Prepare(const BufferSizes &sizes, const void *x, const void *twiddleHost,
                      const void *gatherHost, const void *tilingHost, const void *eyeHost = nullptr)
@@ -210,7 +232,9 @@ private:
 // 正常路径行为零变更，失败路径随栈对象析构自动释放已分配缓冲
 struct HostBuffers {
     using HostBuffer = std::unique_ptr<void, AclrtFreeHostDeleter>;
-    HostBuffer twiddle, gather, eye;
+    HostBuffer twiddle;
+    HostBuffer gather;
+    HostBuffer eye;
 
     aclError Allocate(size_t twiddleSize, size_t gatherSize, size_t eyeSize = 0)
     {
@@ -291,10 +315,13 @@ inline bool GetFft3Factors(uint32_t n, int &n1, int &n2, int &n3)
     if (n == 0) return false;
     int64_t fftN = static_cast<int64_t>(n);
     n1 = RootCeil(fftN, 3);
-    // nX <= 0 已覆盖 0，多余的 nX == 0 恒假臂删除（issue #654，#614 同款收敛遗漏点）
-    if (n1 <= 0) return false;
+    // G.EXP.22 契约守卫（#1018 批次触碰收敛）：n1/n2 由 RootCeil 派生，返回值域
+    // 恒 [1, 2^31]（RootCeil 对 x<=0/k<=0 返回 1，正常路径上取整后左移不低于 1），
+    // 负值不可达，0 值守卫取引擎可识别的 == 0 契约形态（原 <= 0 判定行为等价），
+    // 供下方 fftN / n1 / n2 除法链的除零防御
+    if (n1 == 0) return false;
     n2 = RootCeil(fftN / n1, 2);
-    if (n2 <= 0) return false;
+    if (n2 == 0) return false;
     n3 = fftN / n1 / n2;
     // 因子乘积回等校验（issue #292）：非 2 幂 n 的 RootCeil 上取整分解不再整除
     // （如 n=7 得 2*2*1=4 != 7），失真分解仍返回 true，内核按错误结构静默算错
