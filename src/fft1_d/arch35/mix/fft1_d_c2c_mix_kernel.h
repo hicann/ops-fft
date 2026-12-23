@@ -25,6 +25,7 @@ constexpr int THREAD_NUM_RAD2 = 1024;
 constexpr int THREAD_NUM_RAD3 = 512;
 constexpr int THREAD_NUM = 256;
 constexpr int32_t MAX_FFT_STAGES_TILING = 32;
+constexpr int64_t MAX_STOCKHAM_GENERAL_RADIX = 19;
 
 template <bool SCALE_OUT, bool TRANSPOSE>
 __simt_vf__ __launch_bounds__(THREAD_NUM_RAD2) inline void stockhamForwardRadix2(
@@ -1243,7 +1244,7 @@ extern "C" __global__ __vector__ void fft_c2c_arch35_mix_multi_core(
 
     for (int32_t stage = 0; stage < radixListLen; ++stage) {
         int64_t radix = radixList[stage];
-        if (radix <= 0 || len > fftN / radix) {
+        if (radix <= 0 || radix > MAX_STOCKHAM_GENERAL_RADIX || (fftN % radix) != 0 || len > fftN / radix) {
             return;
         }
 

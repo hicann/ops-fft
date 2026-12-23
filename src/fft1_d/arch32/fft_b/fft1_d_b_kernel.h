@@ -37,6 +37,23 @@ constexpr int32_t FFT_B_BULK_SUBBLOCK_BUDGET = 12288;
 // 预取开关共享同一编号空间，调参必须同步对账
 constexpr int32_t FFT_B_MERGE_N_BASE = 8192;
 
+__aicore__ __inline__ bool ComputeFftBBulkParams(
+    int32_t fft_n, int32_t batch_size, int32_t iter_count, int32_t &batch_size_bulk, int32_t &last_batch_size_bulk)
+{
+    if (fft_n < 256 || batch_size <= 0 || iter_count <= 1) {
+        return false;
+    }
+    batch_size_bulk = FFT_B_BULK_SUBBLOCK_BUDGET / (fft_n / 256);
+    if (batch_size_bulk <= 0) {
+        batch_size_bulk = 1;
+    }
+    if (iter_count > 2) {
+        batch_size_bulk = batch_size;
+    }
+    last_batch_size_bulk = batch_size_bulk;
+    return true;
+}
+
 __aicore__ __inline__ void loop_tiling(int32_t batch_size, int32_t &loop_per_block, int32_t &loop_idx)
 {
     int32_t blk_num = static_cast<int32_t>(block_num);
@@ -2168,17 +2185,13 @@ extern "C" __global__ __aicore__ void fft_b(__gm__ uint8_t *__restrict__ ffts_ad
     int32_t batch_size = tiling_para[1];
     int32_t fftDirection = tiling_para[2];
     int32_t iter_count = tiling_para[3];
-    // 迭代只有一次，表示迭代只需要计算dft，只需要进行矩阵乘计算，不需要vectori算。
-    if (iter_count <= 1) {
-        return;
-    }
 
     /******分batch*/
-    int32_t batch_size_bulk = FFT_B_BULK_SUBBLOCK_BUDGET / (fft_n / 256);
-    if (iter_count > 2) {
-        batch_size_bulk = batch_size;
+    int32_t batch_size_bulk = 0;
+    int32_t last_batch_size_bulk = 0;
+    if (!ComputeFftBBulkParams(fft_n, batch_size, iter_count, batch_size_bulk, last_batch_size_bulk)) {
+        return;
     }
-    int32_t last_batch_size_bulk = batch_size_bulk;
 
     int32_t B_num = batch_size / batch_size_bulk;
     int32_t batchRemain = batch_size % batch_size_bulk;
@@ -2308,17 +2321,13 @@ extern "C" __global__ __aicore__ void fft_b(__gm__ uint8_t *__restrict__ ffts_ad
     if (tilingPara5 == 0) {
         tilingPara5 = 1;
     }
-    // 迭代只有一次，表示迭代只需要计算dft，只需要进行矩阵乘计算，不需要vectori算。
-    if (iter_count <= 1) {
-        return;
-    }
 
     /******分batch*/
-    int32_t batch_size_bulk = FFT_B_BULK_SUBBLOCK_BUDGET / (fft_n / 256);
-    if (iter_count > 2) {
-        batch_size_bulk = batch_size;
+    int32_t batch_size_bulk = 0;
+    int32_t last_batch_size_bulk = 0;
+    if (!ComputeFftBBulkParams(fft_n, batch_size, iter_count, batch_size_bulk, last_batch_size_bulk)) {
+        return;
     }
-    int32_t last_batch_size_bulk = batch_size_bulk;
 
     /******计算循环次数*/
     int32_t B_num = batch_size / batch_size_bulk;

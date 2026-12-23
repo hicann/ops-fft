@@ -181,13 +181,16 @@ __aicore__ inline void ComputeFft3_2Dft3Tail(
     GlobalTensor<float> &workGlobal2, int calcN, int o, int32_t N, int halfBatchCeil,
     GlobalTensor<float> &workGlobal, GlobalTensor<float> &workGlobal3)
 {
+    if (blockNum <= 0 || _n1 <= 0 || n3 <= 0) {
+        return;
+    }
     int j = batch / 2;
     int averageNum = _n2 / blockNum;
     int remainderNum = _n2 % blockNum;
     int startIdx = blockIdx * averageNum + min(blockIdx, remainderNum);
     int calcNum = averageNum + (blockIdx < remainderNum);
     for (int i2 = startIdx; i2 < startIdx + calcNum; ) {
-        int compBatch = min(_n2 - i2, 8192 / _n1 / n3);
+        int compBatch = min(startIdx + calcNum - i2, 8192 / _n1 / n3);
         compBatch = max(compBatch, 1);
         opmm.SetMatrix(workGlobal2[(calcN + o) * N + i2 * _n1 * n3],
                        workGlobal2[(calcN + o) * N + i2 * _n1 * n3 + N * halfBatchCeil],
