@@ -642,6 +642,10 @@ def main(pkg_name='', xml_file='', main_args=None):
     else:
         filter_key = ['all', 'run']
 
+    # 检查install_path与pkg_inner_softlink路径是否冲突，若冲突则报错
+    if check_path_is_conflict(xml_config) == FAIL:
+        return FAIL
+
     # 生成filelist.csv安装列表文件
     try:
         generate_filelist_file_by_xml_config(xml_config, filter_key)
@@ -668,10 +672,6 @@ def main(pkg_name='', xml_file='', main_args=None):
         disable_multi_version=main_args.disable_multi_version, suffix=main_args.suffix)
 
     package_name = PackageName(xml_config.package_attr, main_args, xml_config.version)
-
-    # 检查install_path与pkg_inner_softlink路径是否冲突，若冲突则报错
-    if check_path_is_conflict(xml_config) == FAIL:
-        return FAIL
 
     # 生成打包命令
     return execute_repack_process(xml_config, delivery_dir, main_args,

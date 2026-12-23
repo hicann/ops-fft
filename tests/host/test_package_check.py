@@ -310,6 +310,30 @@ def test_llvm_package_emits_one_toolchain_field():
     assert PACKAGE.generate_info_content(config, "") == ["name=fft", "toolchain=gcc"]
 
 
+def test_path_conflict_preserves_previous_manifest(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    output = tmp_path / "filelist.csv"
+    output.write_bytes(b"previous")
+    entry = {"value": "fft.so", "install_path": "lib", "pkg_inner_softlink": "lib/fft.so"}
+    config = SimpleNamespace(package_content_list=[entry], move_content_list=[], generate_infos=[],
+                             package_attr={})
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    monkeypatch.setattr(PACKAGE, "DELIVERY_PATH", ".")
+    monkeypatch.setattr(PACKAGE, "get_pkg_xml_relative_path", lambda _: "test.xml")
+    monkeypatch.setattr(PACKAGE, "make_parse_option", lambda _: None)
+    monkeypatch.setattr(PACKAGE, "parse_xml_config", lambda *_: config)
+    monkeypatch.setattr(PACKAGE, "generate_filelist_file_by_xml_config", lambda *_: output.write_bytes(b"new"))
+    monkeypatch.setattr(PACKAGE, "PackageOption", lambda *args, **kwargs: None)
+    monkeypatch.setattr(PACKAGE, "PackageName", lambda *_: None)
+    config.version = "9.0"
+    args = SimpleNamespace(independent_pkg=False, os_arch="", package_suffix="", not_in_name="",
+                           pkg_version="", ext_name="", chip_name="", func_name="", version_dir="",
+                           disable_multi_version=False, suffix="")
+    assert PACKAGE.main(main_args=args) == PACKAGE.FAIL
+    assert output.read_bytes() == b"previous"
+
+
 def test_package_conflict_uses_installed_name_and_each_link():
     from types import SimpleNamespace
 
