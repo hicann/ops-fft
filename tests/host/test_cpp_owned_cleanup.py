@@ -26,7 +26,8 @@ void ACLManager::finalize(aclrtStream&) {}
 struct Case { const char* name; };
 void run_selected(aclrtStream stream, OpsFftTest::TestStats& stats) {
     std::vector<Case> cases;
-    if (!std::getenv("FIXTURE_EMPTY_BATCH")) cases.push_back({"fft_case"});
+    const char* name = std::getenv("FIXTURE_CASE_NAME");
+    if (!std::getenv("FIXTURE_EMPTY_BATCH")) cases.push_back({name ? name : "fft_case"});
     OpsFftTest::RunBatchTests(stream, stats, "selected", cases,
         [](aclrtStream, const Case&) { return std::getenv("FIXTURE_RUN_FAIL") == nullptr; });
 }
@@ -144,3 +145,16 @@ def test_repeated_case_cannot_hide_failed_callback(runner, tmp_path):
     result = subprocess.run([str(runner)], env=env, capture_output=True, text=True, check=False)
     assert result.returncode == 1
     assert result.stdout.count("NPU execution failed") == 1
+
+
+@pytest.mark.parametrize("name", ["", "   ", "first,second", " fft_case"])
+def test_invalid_batch_name_does_not_launch_generator(runner, tmp_path, name):
+    data = tmp_path / "selected/tests/selected_data"
+    data.mkdir(parents=True)
+    (data / "gen_data.py").write_text("from pathlib import Path\nPath('ran').touch()\n", encoding="utf-8")
+    env = dict(os.environ, OPS_FFT_TEST_DATA_ROOT=str(tmp_path), OPS_FFT_TEST_FILTER="selected",
+               FIXTURE_CASE_NAME=name)
+    result = subprocess.run([str(runner)], env=env, capture_output=True, text=True, check=False)
+    assert not (data / "ran").exists()
+    assert result.returncode == 1
+    assert "Invalid batch case name" in result.stdout

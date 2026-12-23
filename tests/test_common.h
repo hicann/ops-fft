@@ -516,6 +516,30 @@ inline BatchCompareOutcome BatchCompareAllData(const std::string& data_dir,
     return outcome;
 }
 
+inline bool IsBatchCaseNameValid(const std::string& name) {
+    const char* whitespace = " \t\r\n\v\f";
+    return !name.empty() && name.find(',') == std::string::npos &&
+           name.find_first_not_of(whitespace) == 0 &&
+           name.find_last_not_of(whitespace) == name.size() - 1;
+}
+
+template <typename CaseT>
+inline bool ValidateBatchCases(const std::vector<CaseT>& cases, TestStats& stats) {
+    // An empty --cases value makes the Python scripts run every registered case.
+    if (cases.empty()) {
+        return false;
+    }
+    // Python splits --cases on commas and strips each name before selection.
+    for (const auto& tc : cases) {
+        const std::string name = tc.name;
+        if (!IsBatchCaseNameValid(name)) {
+            TEST_CASE_FAIL_DETAIL(stats, name, "Invalid batch case name");
+            return false;
+        }
+    }
+    return true;
+}
+
 // Generic batch test runner: gen all → run all → compare all → report → cleanup
 // CaseT: test case struct type (must have .name field)
 // RunFunc: bool(aclrtStream, const CaseT&) — returns true on NPU success
@@ -524,8 +548,7 @@ inline void RunBatchTests(aclrtStream stream, TestStats& stats,
                            const std::string& op_name,
                            const std::vector<CaseT>& cases,
                            RunFunc run_func) {
-    // An empty --cases value makes the Python scripts run every registered case.
-    if (cases.empty()) {
+    if (!ValidateBatchCases(cases, stats)) {
         return;
     }
     std::string data_dir = GetDataRoot(op_name);
