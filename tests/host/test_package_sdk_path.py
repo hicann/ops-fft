@@ -141,3 +141,18 @@ def test_ambiguous_package_declarations_fail(tmp_path, declaration):
     )
     assert result.returncode != 0
     assert "set_package" in result.stderr
+
+
+@pytest.mark.parametrize("declaration", [
+    'set_package("fft;other" VERSION 9.0)',
+    'set_package(fft VERSION "9.0;8.5")',
+    'set_package(fft VERSION 9.0)\nset_run_dependencies("runtime;8.5;other" 9.0)',
+    'set_package(fft VERSION 9.0)\nset_build_dependencies("runtime;8.5;other" 9.0)',
+])
+def test_package_fields_do_not_expand_into_lists(tmp_path, declaration):
+    cmake = shutil.which("cmake") or pytest.skip("CMake required")
+    script = tmp_path / "fields.cmake"
+    script.write_text(f'include("{ROOT.as_posix()}/cmake/func.cmake")\n{declaration}\n', encoding="utf-8")
+    result = subprocess.run([cmake, "-P", str(script)], capture_output=True, check=False)
+    assert result.returncode != 0
+    assert b"single" in result.stderr
