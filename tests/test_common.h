@@ -524,6 +524,10 @@ inline void RunBatchTests(aclrtStream stream, TestStats& stats,
                            const std::string& op_name,
                            const std::vector<CaseT>& cases,
                            RunFunc run_func) {
+    // An empty --cases value makes the Python scripts run every registered case.
+    if (cases.empty()) {
+        return;
+    }
     std::string data_dir = GetDataRoot(op_name);
     for (const auto& tc : cases) {
         ExecutedCaseRegistry().emplace_back(data_dir, tc.name);

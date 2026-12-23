@@ -25,7 +25,9 @@ void ACLManager::finalize(aclrtStream&) {}
 }
 struct Case { const char* name; };
 void run_selected(aclrtStream stream, OpsFftTest::TestStats& stats) {
-    OpsFftTest::RunBatchTests(stream, stats, "selected", std::vector<Case>{{"fft_case"}},
+    std::vector<Case> cases;
+    if (!std::getenv("FIXTURE_EMPTY_BATCH")) cases.push_back({"fft_case"});
+    OpsFftTest::RunBatchTests(stream, stats, "selected", cases,
         [](aclrtStream, const Case&) { return std::getenv("FIXTURE_RUN_FAIL") == nullptr; });
 }
 void run_skipped(aclrtStream, OpsFftTest::TestStats&) { std::exit(99); }
@@ -54,6 +56,18 @@ def runner(tmp_path_factory):
     subprocess.run([compiler, "-std=c++17", f"-I{directory}", f"-I{ROOT / 'tests'}",
                     str(source), "-o", str(executable)], check=True, capture_output=True, text=True)
     return executable
+
+
+def test_empty_batch_does_not_launch_full_suite(runner, tmp_path):
+    data = tmp_path / "selected/tests/selected_data"
+    data.mkdir(parents=True)
+    for script in ("gen_data.py", "compare_data.py"):
+        (data / script).write_text("from pathlib import Path\nPath(__file__ + '.ran').touch()\n", encoding="utf-8")
+    env = dict(os.environ, OPS_FFT_TEST_DATA_ROOT=str(tmp_path), OPS_FFT_TEST_FILTER="selected",
+               FIXTURE_EMPTY_BATCH="1")
+    result = subprocess.run([str(runner)], env=env, capture_output=True, check=False)
+    assert result.returncode == 2
+    assert not list(data.glob("*.ran"))
 
 
 @pytest.mark.parametrize("failure", ["none", "generation", "callback", "comparison"])
