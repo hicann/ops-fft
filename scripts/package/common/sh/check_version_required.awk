@@ -164,25 +164,25 @@ function check_compatible(version_arr, len_version_arr, require,  require_arr, l
 
     pos = match(require_arr[1], /^>=/)
     if (pos != 0) {
-        require_arr[1] = substr(require_arr[1], pos + RLENGTH)
+        require_arr[1] = strip(substr(require_arr[1], pos + RLENGTH))
         return check_compatible_ge(version_arr, len_version_arr, require_arr, len_require_arr)
     }
 
     pos = match(require_arr[1], /^>/)
     if (pos != 0) {
-        require_arr[1] = substr(require_arr[1], pos + RLENGTH)
+        require_arr[1] = strip(substr(require_arr[1], pos + RLENGTH))
         return check_compatible_gt(version_arr, len_version_arr, require_arr, len_require_arr)
     }
 
     pos = match(require_arr[1], /^<=/)
     if (pos != 0) {
-        require_arr[1] = substr(require_arr[1], pos + RLENGTH)
+        require_arr[1] = strip(substr(require_arr[1], pos + RLENGTH))
         return check_compatible_le(version_arr, len_version_arr, require_arr, len_require_arr)
     }
 
     pos = match(require_arr[1], /^</)
     if (pos != 0) {
-        require_arr[1] = substr(require_arr[1], pos + RLENGTH)
+        require_arr[1] = strip(substr(require_arr[1], pos + RLENGTH))
         return check_compatible_lt(version_arr, len_version_arr, require_arr, len_require_arr)
     }
 
