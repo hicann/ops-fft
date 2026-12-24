@@ -16,6 +16,7 @@ issue #369: passed + failed must always equal the reported total.
 import importlib.util
 import io
 import logging
+import subprocess
 import sys
 from pathlib import Path
 
@@ -171,3 +172,21 @@ def test_empty_registries_do_not_report_success(tmp_path, monkeypatch):
     assert MODULE.compare_main(tmp_path, {}) == 1
     monkeypatch.setattr(sys, "argv", ["generate"])
     assert MODULE.gen_main([], lambda *_: pytest.fail("no case expected")) == 1
+
+
+@pytest.mark.parametrize("selector", ["--case", "--cases"])
+def test_repeated_case_selectors_are_rejected(selector):
+    harness = (
+        "import argparse, importlib.util, sys; "
+        "spec = importlib.util.spec_from_file_location('fft_helper_under_test', sys.argv[1]); "
+        "module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); "
+        "parser = argparse.ArgumentParser(); module.add_case_selectors(parser); "
+        "parser.parse_args(sys.argv[2:])"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", harness, str(SOURCE), selector, "batch_a", selector, "batch_b"],
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 2
+    assert b"may only be specified once" in result.stderr

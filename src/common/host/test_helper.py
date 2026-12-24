@@ -158,12 +158,20 @@ def parse_case_filter(raw):
     return list(dict.fromkeys(filter(None, names))) or None
 
 
+class RejectRepeatedCaseSelector(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, f"{option_string} may only be specified once")
+        setattr(namespace, self.dest, values)
+
+
 def add_case_selectors(parser):
-    parser.add_argument("--case", type=str, default=None)
+    parser.add_argument("--case", type=str, default=None, action=RejectRepeatedCaseSelector)
     parser.add_argument(
         "--cases",
         type=str,
         default=None,
+        action=RejectRepeatedCaseSelector,
         help="comma-separated case names to restrict the batch loop (issue #345)",
     )
 
