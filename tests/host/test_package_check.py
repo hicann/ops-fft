@@ -372,3 +372,32 @@ def test_optional_file_conflicts_only_when_delivered(tmp_path, monkeypatch):
     assert PACKAGE.check_path_is_conflict(config) == PACKAGE.SUCCESS
     archive.touch()
     assert PACKAGE.check_path_is_conflict(config) == PACKAGE.FAIL
+
+
+def test_package_name_empty_logs_resolved_xml_path(tmp_path, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    from common.py.utils import pkg_utils
+
+    logged = []
+    config = SimpleNamespace(
+        package_content_list=[], move_content_list=[], generate_infos=[], package_attr={}
+    )
+    monkeypatch.setattr(PACKAGE, "TOP_DIR", str(tmp_path))
+    monkeypatch.setattr(PACKAGE, "DELIVERY_PATH", ".")
+    monkeypatch.setattr(pkg_utils, "TOP_SOURCE_DIR", str(tmp_path))
+    monkeypatch.setattr(PACKAGE, "get_pkg_xml_relative_path", lambda _: "cfg/pkg.xml")
+    monkeypatch.setattr(PACKAGE, "make_parse_option", lambda _: None)
+    monkeypatch.setattr(PACKAGE, "parse_xml_config", lambda *_: config)
+    monkeypatch.setattr(PACKAGE, "check_path_is_conflict", lambda *_: PACKAGE.SUCCESS)
+
+    def _raise_empty(*_args, **_kwargs):
+        raise PACKAGE.PackageNameEmptyError()
+
+    monkeypatch.setattr(PACKAGE, "generate_filelist_file_by_xml_config", _raise_empty)
+    monkeypatch.setattr(PACKAGE.CommLog, "cilog_error", lambda msg, *_: logged.append(msg))
+    args = SimpleNamespace(pkg_version="")
+    assert PACKAGE.main(main_args=args) == PACKAGE.FAIL
+    expected_xml = os.path.join(str(tmp_path), "cfg/pkg.xml")
+    assert any(expected_xml in msg for msg in logged), logged

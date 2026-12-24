@@ -656,7 +656,7 @@ def main(pkg_name='', xml_file='', main_args=None):
     try:
         generate_filelist_file_by_xml_config(xml_config, filter_key)
     except PackageNameEmptyError:
-        CommLog.cilog_error(f'package name is empty in {xml_file}, please check it')
+        CommLog.cilog_error(f'package name is empty in {pkg_xml_file}, please check it')
         return FAIL
     except GenerateFilelistError as ex:
         CommLog.cilog_error(f'generate filelist {ex.filename} failed!', )
