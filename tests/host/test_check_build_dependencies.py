@@ -187,3 +187,20 @@ def test_long_decimal_components_compare_without_integer_conversion(tmp_path):
     assert _run_check(tmp_path, "runtime", "8.5.0").returncode == 0
     assert _run_check(tmp_path, "runtime", ">8.5").returncode != 0
     assert _run_check(tmp_path, "runtime", "<8." + "9" * 5000).returncode == 0
+
+
+def test_check_build_deps_rejects_odd_length_deps(tmp_path):
+    import importlib.util
+    import pytest
+
+    spec = importlib.util.spec_from_file_location("check_build_dependencies", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    recv = module.Receiver([], [])
+    with pytest.raises(ValueError, match="even number of elements"):
+        module.check_build_deps(recv, str(tmp_path), ["runtime"])
+
+    result = _run_check(tmp_path, "runtime")
+    assert result.returncode != 0
+    assert "even number of elements" in result.stderr

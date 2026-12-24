@@ -186,7 +186,10 @@ def check_build_deps(recv: Receiver, ascend_install_path: str, deps: list):
     """检查构建依赖。"""
     deps_iter = iter(deps)
     for dep_pkg in deps_iter:
-        dep_info = next(deps_iter)
+        try:
+            dep_info = next(deps_iter)
+        except StopIteration as err:
+            raise ValueError("The deps argument must contain an even number of elements!") from err
         version = read_pkg_version(recv, ascend_install_path, dep_pkg)
         if not version:
             continue
