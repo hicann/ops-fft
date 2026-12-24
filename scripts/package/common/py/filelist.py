@@ -22,7 +22,8 @@ from operator import attrgetter, itemgetter, lt, methodcaller, ne
 from typing import Callable, Iterator, List, NamedTuple, Set, Tuple
 
 from .utils.pkg_utils import (TOP_DIR, FilelistError, GenerateFilelistError,
-                              conditional_apply, pairwise, config_feature_to_string)
+                              conditional_apply, pairwise, swap_args,
+                              config_feature_to_string)
 from .utils.funcbase import (any_, constant, dispatch, identity, invoke, pipe, side_effect, star_apply)
 from .utils.comm_log import CommLog
 
@@ -454,7 +455,10 @@ check_nested_path_in_filelist = pipe(
     pairwise,
     partial(
         map,
-        conditional_apply(star_apply(is_nested_file_item), star_apply(found_nested_file_item))
+        conditional_apply(
+            star_apply(swap_args(is_nested_file_item)),
+            star_apply(swap_args(found_nested_file_item)),
+        ),
     ),
     list,
 )
