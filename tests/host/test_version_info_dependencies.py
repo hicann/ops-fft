@@ -57,3 +57,17 @@ def test_empty_clause_preserves_version_info(tmp_path, constraint):
     assert output.read_bytes() == b"previous"
     subprocess.run([*cmd, ">=8.5,<10"], check=True)
     assert b">=8.5,<10" in output.read_bytes()
+
+
+def test_gen_version_info_content_rejects_odd_deps():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("generate_version_info_mod", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    with pytest.raises(ValueError, match="even number"):
+        list(module.gen_version_info_content("9.0.0", iter(["runtime"])))
+
+    lines = list(module.gen_version_info_content("9.0.0", ["runtime", ">=8.5"]))
+    assert 'required_package_runtime_version=">=8.5"' in lines

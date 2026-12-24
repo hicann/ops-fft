@@ -42,7 +42,12 @@ def gen_version_info_content(version: str, deps: Iterable[str]) -> Iterator[str]
     yield "version_dir=cann"
     deps_iter = iter(deps)
     for dep_pkg in deps_iter:
-        dep_info = next(deps_iter)
+        try:
+            dep_info = next(deps_iter)
+        except StopIteration as err:
+            raise ValueError(
+                "The deps argument must contain an even number of elements!"
+            ) from err
         yield f'required_package_{dep_pkg}_version="{dep_info}"'
     tag_info = os.environ.get("tagInfo")
     timestamp = _parse_tag_timestamp(tag_info) if tag_info else ""
