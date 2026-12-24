@@ -265,3 +265,19 @@ macos_installer install_cmake "${tmp_dir}/macos_cmake.log"
 grep -q 'CMake installed successfully (3.28.3)' "${tmp_dir}/macos_cmake.log"
 
 echo "test_install_deps (macos keg-only reprobe): PASS"
+
+# version_ge must tolerate distro / pre-release suffixes (e.g. from -dumpfullversion)
+# without crashing on base-10 arithmetic (10#...) under set -euo pipefail.
+version_ge "11.4.0-ubuntu1" "7.3.0"
+version_ge "12-experimental" "7.3.0"
+version_ge "12ubuntu1" "7.3.0"
+version_ge "3.28.0" "3.28.0-rc1"
+if version_ge "7.3.0-rc1" "7.3.0"; then
+    echo "FAIL: pre-release 7.3.0-rc1 unexpectedly satisfied 7.3.0"
+    exit 1
+fi
+if version_ge "3.6.9-ubuntu1" "3.7.0"; then
+    echo "FAIL: 3.6.9-ubuntu1 unexpectedly satisfied 3.7.0"
+    exit 1
+fi
+echo "test_install_deps (version_ge suffix safety): PASS"
