@@ -125,7 +125,7 @@ def generate_info_content(target_conf, ext_name) -> List[str]:
     """生成info内容。"""
 
     content = target_conf['content'].copy()
-    if 'llvm' in ext_name and content.setdefault('toolchain', 'llvm') != 'llvm':
+    if ext_name and 'llvm' in ext_name and content.setdefault('toolchain', 'llvm') != 'llvm':
         raise ValueError("Conflicting toolchain for LLVM package")
     for key, value in content.items():
         if "\n" in str(value) or "\r" in str(value):

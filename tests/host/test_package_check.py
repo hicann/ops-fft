@@ -309,6 +309,7 @@ def test_llvm_package_emits_one_toolchain_field():
     with pytest.raises(ValueError, match="toolchain"):
         PACKAGE.generate_info_content(config, "llvm")
     assert PACKAGE.generate_info_content(config, "") == ["name=fft", "toolchain=gcc"]
+    assert PACKAGE.generate_info_content(config, None) == ["name=fft", "toolchain=gcc"]
 
 
 def test_path_conflict_preserves_previous_manifest(tmp_path, monkeypatch):
