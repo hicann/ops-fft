@@ -46,7 +46,7 @@ def test_duplicate_dependency_preserves_version_info(tmp_path, version):
     assert output.read_text(encoding="utf-8") == "Version=9.0.0"
 
 
-@pytest.mark.parametrize("constraint", [">=8.5,", ",9.0", ">=8.5,  ,<10"])
+@pytest.mark.parametrize("constraint", [">=8.5,", ",9.0", ">=8.5,  ,<10", ">", ">=", "8.5, <", ">=8.5, <= "])
 def test_empty_clause_preserves_version_info(tmp_path, constraint):
     output = tmp_path / "version.info"
     output.write_bytes(b"previous")

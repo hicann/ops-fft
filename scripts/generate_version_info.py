@@ -86,7 +86,7 @@ def main():
 
     packages = set()
     for package, constraint in zip(args.deps[::2], args.deps[1::2]):
-        if any(not clause.strip() for clause in constraint.split(",")):
+        if any(clause.strip() in {"", ">", ">=", "<", "<="} for clause in constraint.split(",")):
             logging.error("Empty version constraint for dependency: %s", package)
             return False
         if "=" in package:
