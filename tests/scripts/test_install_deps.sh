@@ -133,6 +133,7 @@ broken_cmake_bin="${tmp_dir}/cmakebin"
 mkdir -p "${broken_cmake_bin}"
 cat > "${broken_cmake_bin}/cmake" <<'BROKEN_CMAKE'
 #!/usr/bin/env bash
+echo 'cmake version 3.28.3'
 exit 1
 BROKEN_CMAKE
 chmod +x "${broken_cmake_bin}/cmake"

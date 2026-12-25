@@ -401,7 +401,7 @@ install_cmake() {
         # cmake 存在但 --version 失败（包装器/工具链未配置）时，裸管道在
         # set -euo pipefail 下令子壳直接退出——无安装尝试、无终态诊断，且跳过
         # 后续全部依赖；丢弃失败后空版本自然落入下方安装分支走设计路径
-        curr_ver=$(cmake --version 2>/dev/null | awk '/^cmake/ {print $3}' || true)
+        curr_ver=$(cmake --version 2>/dev/null | awk '/^cmake/ {print $3}') || curr_ver=""
         echo "Current CMake version: $curr_ver"
         if cmake_meets_minimum "$curr_ver" "$req_ver"; then
             echo "CMake meets requirements"
@@ -448,7 +448,7 @@ install_cmake() {
 
     if command -v cmake &> /dev/null; then
         # 同前置探测：安装后复探失败同样不得裸退（空版本走下方拒绝分支）
-        curr_ver=$(cmake --version 2>/dev/null | awk '/^cmake/ {print $3}' || true)
+        curr_ver=$(cmake --version 2>/dev/null | awk '/^cmake/ {print $3}') || curr_ver=""
         if cmake_meets_minimum "$curr_ver" "$req_ver"; then
             echo "CMake installed successfully ($curr_ver)"
         else
