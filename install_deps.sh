@@ -503,10 +503,12 @@ install_pigz() {
 
     if command -v pigz &> /dev/null; then
         curr_ver=$(pigz --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1 || true)
-        echo "pigz installed successfully ($curr_ver)"
-    else
-        echo "pigz installation failed, can be ignored"
+        if version_ge "$curr_ver" "$req_ver"; then
+            echo "pigz installed successfully ($curr_ver)"
+            return
+        fi
     fi
+    echo "pigz installation failed, can be ignored"
 }
 
 main() {
