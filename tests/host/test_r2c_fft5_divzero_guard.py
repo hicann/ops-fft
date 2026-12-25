@@ -331,9 +331,8 @@ def test_r2c_fft5_host_divzero_guards(tmp_path):
     # Copy kernel header into tmp_path/sub so ../rfft1_d_r2c_schedule_common.h resolves to our stub.
     sub = tmp_path / "r2c_fft5"
     sub.mkdir()
-    (sub / "rfft1_d_r2c_fft5_kernel.h").write_text(
-        KERNEL_HDR.read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    for hdr in KERNEL_HDR.parent.glob("*.h"):
+        (sub / hdr.name).write_text(hdr.read_text(encoding="utf-8"), encoding="utf-8")
 
     driver = tmp_path / "driver.cpp"
     driver.write_text(TEST_DRIVER, encoding="utf-8")

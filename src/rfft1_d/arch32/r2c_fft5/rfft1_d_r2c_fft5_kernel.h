@@ -47,85 +47,17 @@
 #ifndef RFFT1_D_R2C_FFT5_KERNEL_H
 #define RFFT1_D_R2C_FFT5_KERNEL_H
 
+#include <stdint.h>
+
 #include "../rfft1_d_r2c_schedule_common.h"
+#include "rfft1_d_r2c_fft5_copy.h"
+#include "rfft1_d_r2c_fft5_tiling_guard.h"
 
 namespace Rfft1DR2CFft5Kernel {
 
 using namespace::AscendC;
 
 using Rfft1DR2CCommonKernel::CMatmulCustom;
-
-template<typename T>
-class CopyCustom {
-    TQue<QuePosition::VECIN, 2> inQueueSrc;
-    TQue<QuePosition::VECOUT, 2> outQueueDst;
-    int elementsPerBlock;
-    static constexpr int TILE_LENGTH = 8192;
-public:
-    __aicore__ inline CopyCustom() {}
-    __aicore__ inline void Init(TPipe *pipe) {
-        elementsPerBlock = 32 / sizeof(T);
-
-        pipe->InitBuffer(inQueueSrc, 2, TILE_LENGTH * sizeof(T));
-        pipe->InitBuffer(outQueueDst, 4, TILE_LENGTH * sizeof(T));
-    }
-    __aicore__ inline void RowSwap2(GlobalTensor<T> srcGlobal, GlobalTensor<T> dstGlobal1, GlobalTensor<T> dstGlobal2,
-                                    int m, int n, int batch, int srcStride, int dstStride, int srcBatchStride,
-                                    int dstBatchStride, int blockIdx, int blockNum) {
-        int averageNum = batch * m / blockNum;
-        int remainderNum = batch * m % blockNum;
-        int startIdx = blockIdx * averageNum + min(blockIdx, remainderNum);
-        int calcNum = averageNum + (blockIdx < remainderNum);
-
-        srcStride *= 2;
-        srcBatchStride *= 2;
-
-        int idx = 0;
-        for (int i = startIdx / m; idx < calcNum; ++i) {
-            for (int j = !idx ? startIdx % m : 0; j < m; ) {
-                int compBatch = min(m - j, calcNum - idx);
-                compBatch = min(compBatch, TILE_LENGTH / n / 2);
-                DataCopyParams CopyInParams {
-                    static_cast<uint16_t>(compBatch),
-                    static_cast<uint16_t>(n * 2 / elementsPerBlock),
-                    static_cast<uint16_t>((srcStride - n * 2) / elementsPerBlock),
-                    0
-                };
-                DataCopyParams CopyOutParams {
-                    static_cast<uint16_t>(compBatch),
-                    static_cast<uint16_t>(n / elementsPerBlock),
-                    0,
-                    static_cast<uint16_t>((dstStride - n) / elementsPerBlock)
-                };
-                {
-                    LocalTensor<T> srcLocal = inQueueSrc.AllocTensor<T>();
-                    DataCopy(srcLocal, srcGlobal[i * srcBatchStride + j * srcStride], CopyInParams);
-                    inQueueSrc.EnQue(srcLocal);
-
-                    srcLocal = inQueueSrc.DeQue<T>();
-                    LocalTensor<T> dstLocal = outQueueDst.AllocTensor<T>();
-                    uint64_t rsvdCnt;
-                    GatherMask(dstLocal, srcLocal, 1, false, 0,
-                               {1, static_cast<uint16_t>((n * 2 * compBatch * sizeof(T) + 255) / 256), 8, 0},
-                               rsvdCnt);
-                    GatherMask(dstLocal[TILE_LENGTH / 2], srcLocal, 2, false, 0,
-                               {1, static_cast<uint16_t>((n * 2 * compBatch * sizeof(T) + 255) / 256), 8, 0},
-                               rsvdCnt);
-                    inQueueSrc.FreeTensor(srcLocal);
-                    outQueueDst.EnQue(dstLocal);
-
-                    dstLocal = outQueueDst.DeQue<T>();
-                    DataCopy(dstGlobal1[i * dstBatchStride + j * dstStride], dstLocal, CopyOutParams);
-                    DataCopy(dstGlobal2[i * dstBatchStride + j * dstStride], dstLocal[TILE_LENGTH / 2], CopyOutParams);
-                    outQueueDst.FreeTensor(dstLocal);
-                }
-                idx += compBatch;
-                j += compBatch;
-                if (idx == calcNum) break;
-            }
-        }
-    }
-};
 
 template<typename T>
 using MulCustom = Rfft1DR2CCommonKernel::RecurrenceTwiddleMul<T, true>;
@@ -141,7 +73,6 @@ __aicore__ inline void CopyFft5Input(
     int stepN = 128;
     int l2Step = min(col / stepN, static_cast<int>(4194304ULL / row64 / static_cast<uint64_t>(stepN)));
     if (l2Step <= 0) l2Step = 1;
-    int l2Blocks = row / stepN / l2Step;
     for (int l2Idx = 0; l2Idx < col / stepN; l2Idx += l2Step) {
         auto xGlobalTmp =
             xGlobal[static_cast<uint64_t>(l2Idx) * static_cast<uint64_t>(stepN) * 2ULL +
@@ -149,7 +80,7 @@ __aicore__ inline void CopyFft5Input(
         auto workGlobal2Tmp = workGlobal2;
         if (l2Idx >= l2Step) CrossCoreWaitFlag(0x0);
         opCopy.RowSwap2(xGlobalTmp, workGlobal2Tmp, workGlobal2Tmp[halfN], row, stepN, l2Step, col, stepN, stepN,
-                        row64 * static_cast<uint64_t>(stepN), blockIdx, blockNum << 1);
+                        static_cast<int64_t>(row64 * static_cast<uint64_t>(stepN)), blockIdx, blockNum << 1);
         CrossCoreSetFlag<0x2, PIPE_MTE3>(0x1);
     }
 }
@@ -169,8 +100,8 @@ __aicore__ inline void ApplyFft5Twiddle(
     auto xGlobalTmp = xGlobal[static_cast<uint64_t>(offset) * totalN];
     auto workGlobalTmp = workGlobal;
     opMul.SetMatrix(workGlobalTmp, workGlobalTmp[halfN], twiddleGlobal,
-                    twiddleGlobal[col64 * static_cast<uint64_t>(blockNum * l2Blocks + 1)], xGlobalTmp,
-                    xGlobalTmp[halfN]);
+                    twiddleGlobal[col64 * (static_cast<uint64_t>(blockNum) * static_cast<uint64_t>(l2Blocks) + 1ULL)],
+                    xGlobalTmp, xGlobalTmp[halfN]);
     opMul.Process(row, col, stepN, l2Step, blockNum << 1, blockIdx);
 }
 
@@ -515,9 +446,9 @@ __aicore__ inline void RunFft5_r2cCube(
             int stepN = 128;
             int l2Step = 1;
             int l2Blocks = row / stepN / l2Step;
-            twiddleGlobal =
-                twiddleGlobal[col64 * 2ULL * static_cast<uint64_t>(blockNum * l2Blocks + 1) +
-                              (blockNum * 2) * 4096 * 2];
+            uint64_t blockTiles = static_cast<uint64_t>(blockNum) * static_cast<uint64_t>(l2Blocks) + 1ULL;
+            twiddleGlobal = twiddleGlobal[col64 * 2ULL * blockTiles +
+                                          static_cast<uint64_t>(blockNum) * 2ULL * 4096ULL * 2ULL];
         }
         CMatmulCustom<float> opmm;
         opmm.Init(&pipe);
@@ -554,13 +485,14 @@ __aicore__ inline void InitializeFft5Twiddle(
     int stepN = 128;
     int l2Step = 1;
     int l2Blocks = row / stepN / l2Step;
-    unpackTwiddleGlobal = twiddleGlobal[col64 * 2ULL * static_cast<uint64_t>(blockNum * l2Blocks + 1)];
+    uint64_t blockTiles = static_cast<uint64_t>(blockNum) * static_cast<uint64_t>(l2Blocks) + 1ULL;
+    unpackTwiddleGlobal = twiddleGlobal[col64 * 2ULL * blockTiles];
 
     uint64_t matFloats = (static_cast<uint64_t>(n1) * n1 + static_cast<uint64_t>(n2) * n2 * n1 +
     static_cast<uint64_t>(n3) * n3 + static_cast<uint64_t>(n4) * n4 * n3 +
     static_cast<uint64_t>(n5) * n5 * n4 * n3) * 3ULL;
-    uint64_t sBase = col64 * 2ULL * static_cast<uint64_t>(blockNum * l2Blocks + 1) +
-    static_cast<uint64_t>(blockNum * 2) * 4096ULL * 2ULL + matFloats;
+    uint64_t sBase = col64 * 2ULL * blockTiles +
+    static_cast<uint64_t>(blockNum) * 2ULL * 4096ULL * 2ULL + matFloats;
     sTwiddleGlobal = twiddleGlobal[sBase];
 }
 
@@ -586,6 +518,10 @@ extern "C" __global__ __aicore__ void fft5_r2c(
 
     int blockNum = GetBlockNum();
     if (blockNum <= 0) return;
+    const Fft5TilingParams tilingParams{N, batch, n1, n2, n3, n4, n5, blockNum};
+    if (!IsValidFft5Tiling(tilingParams)) {
+        return;
+    }
     int blockIdx = GetBlockIdx();
 
     GlobalTensor<float> xGlobal, yGlobal, workGlobal, workGlobal2, twiddleGlobal, unpackTwiddleGlobal, eyeGlobal,
