@@ -261,8 +261,6 @@ inline void GenerateBlockedTwiddle(int n, int row, int col, int blockNum,
     if (l2Step == 0) return;
     if (blockNum == 0) return;
     if (n <= 0 || col <= 0 || blockNum <= 0 || stepN <= 0 || l2Step <= 0) return;
-    static const double pi = acos(-1);
-    using C = std::complex<float>;
     int l2Blocks = row / stepN / l2Step;
     for (int i = 0, l2Idx = 0; l2Idx < row / stepN; ++i, l2Idx += l2Step) {
         for (int blockIdx = 0; blockIdx < blockNum; ++blockIdx) {
@@ -273,18 +271,27 @@ inline void GenerateBlockedTwiddle(int n, int row, int col, int blockNum,
                 twiddleBuf + static_cast<size_t>(col) * static_cast<size_t>(blockIdx + i * blockNum) * sizeof(float));
 
             for (int j = 0; j < col; ++j) {
-                C wk(cos(pi * (startIdx + l2Idx * stepN) * j * 2 / n), -sin(pi * (startIdx + l2Idx * stepN) * j * 2 / n));
-                buf[j] = wk.real();
-                buf[j + static_cast<uint64_t>(col) * (blockNum * l2Blocks + 1)] = wk.imag();
+                // #1113：相位改走 RealFftRoot 精确口径（对齐 #1018 同文件
+                // GenerateDft/GenerateDftTwiddleMatrix/GenerateTwiddle 收敛）：
+                // 相位先整数化取模再转弧度，半周期/四分周期相位精确落位 ±1/0，
+                // 消除裸 cos/sin 在四分/半周期点的 ~1e-16 残差进入 twiddle 表
+                float wReal;
+                float wImag;
+                RealFftRoot((startIdx + l2Idx * stepN) * static_cast<int64_t>(j), n, -1.0, wReal, wImag);
+                buf[j] = wReal;
+                buf[j + static_cast<uint64_t>(col) * (blockNum * l2Blocks + 1)] = wImag;
             }
         }
     }
-    auto buf = reinterpret_cast<float *>(
-        twiddleBuf + static_cast<size_t>(col) * static_cast<size_t>(blockNum) * static_cast<size_t>(l2Blocks) * sizeof(float));
+    const size_t tailBufOffset =
+        static_cast<size_t>(col) * static_cast<size_t>(blockNum) * static_cast<size_t>(l2Blocks);
+    auto buf = reinterpret_cast<float *>(twiddleBuf + tailBufOffset * sizeof(float));
     for (int j = 0; j < col; ++j) {
-        C wk(cos(pi * j * 2 / n), -sin(pi * j * 2 / n));
-        buf[j] = wk.real();
-        buf[j + static_cast<uint64_t>(col) * (blockNum * l2Blocks + 1)] = wk.imag();
+        float wReal;
+        float wImag;
+        RealFftRoot(static_cast<int64_t>(j), n, -1.0, wReal, wImag);
+        buf[j] = wReal;
+        buf[j + static_cast<uint64_t>(col) * (blockNum * l2Blocks + 1)] = wImag;
     }
 }
 
@@ -418,7 +425,8 @@ inline aclError RunFft3(float *x, float *y, uint32_t n,
     size_t outputSize = static_cast<size_t>(batches) * static_cast<size_t>(halfN + 1) * sizeof(float) * 2;
     size_t twiddleSize =
         static_cast<size_t>(fftN) * sizeof(float) * 2 +
-        (static_cast<size_t>(n1) * n1 + static_cast<size_t>(n1) * n2 * n2 + static_cast<size_t>(n3) * n3) * sizeof(float) * 3;
+        (static_cast<size_t>(n1) * n1 + static_cast<size_t>(n1) * n2 * n2 +
+         static_cast<size_t>(n3) * n3) * sizeof(float) * 3;
     size_t workSize = static_cast<size_t>(fftN) * (static_cast<size_t>(batches) + 2) * sizeof(float);
     size_t gatherSize = TILE_LENGTH * 2 * sizeof(uint32_t);
     uint32_t tilingSize = sizeof(TilingData);
