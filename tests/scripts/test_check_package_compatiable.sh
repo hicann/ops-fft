@@ -80,4 +80,23 @@ printf 'Version=1.0.0\n' > "${tmp_dir}/left_pkg/version.info"
 printf 'Version=1.0.0\n' > "${tmp_dir}/right_pkg/version.info"
 assert_compat_rc 0 ""
 
+printf 'required_package_libXfft_version=">=8.0"\nrequired_package_lib.fft_version=">=9.0"\n' > "${tmp_dir}/deps.info"
+_get_required_package_info required "${tmp_dir}/deps.info" "lib.fft"
+if [ "${required}" != ">=9.0" ]; then
+    echo "wrong requirement for lib.fft: ${required}" >&2
+    exit 1
+fi
+
+mkdir -p "${tmp_dir}/scripts" "${tmp_dir}/share/info/consumer"
+cp "${tmp_dir}/check_version_required.awk" "${tmp_dir}/scripts/"
+printf 'Version=9.0\n' > "${tmp_dir}/version.info"
+printf 'required_package_libXfft_version=">=10.0"\nrequired_package_lib.fft_version=">=8.0"\n' \
+    > "${tmp_dir}/share/info/consumer/version.info"
+comm_log() { echo "$2"; }
+warnings=$(_check_version_compatiable "lib.fft" "${tmp_dir}" "${tmp_dir}/scripts")
+if [ -n "$warnings" ]; then
+    echo "unexpected reverse dependency warning: $warnings" >&2
+    exit 1
+fi
+
 echo "test_check_package_compatiable: PASS"

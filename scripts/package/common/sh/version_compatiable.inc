@@ -92,7 +92,8 @@ _get_required_package_info() {
     fi
 
     _required_pkg_name="required_package_${_pkg_name}_version"
-    _required_value="$(grep "^${_required_pkg_name}=" "${_version_info_path}" | cut -d= -f2-)"
+    _required_value="$(awk -F '=' -v key="${_required_pkg_name}" \
+        '$1 == key {print substr($0, index($0, "=") + 1); exit}' "${_version_info_path}")"
     # issue #456：原 eval "${_outvar}=${_required_value}" 经 eval 二次展开，
     # _required_value 为 version.info 文件派生值，含 shell 元字符时构成命令注入面
     # （同 #427/#430 eval 文件派生值模式）。改用去除外侧双引号后 read -r 赋值，
@@ -137,10 +138,11 @@ _check_version_compatiable() {
 
     if [ -d "$install_path/share/info" ]; then
         err_msgs="$(
-            ls "$install_path/share/info" | grep -v "^${package}$" | while read src_pkg; do
+            ls "$install_path/share/info" | grep -Fxv -- "${package}" | while read src_pkg; do
                 get_formal_package_name "src_pkg_formal" "$src_pkg"
                 installed_version_info="$install_path/share/info/$src_pkg/version.info"
-                grep "^required_package_${package_formal}_version=" "$installed_version_info" | cut -d= -f2- | tr -d '"' | while read required; do
+                awk -F '=' -v key="required_package_${package_formal}_version" \
+                    '$1 == key {print substr($0, index($0, "=") + 1)}' "$installed_version_info" | tr -d '"' | while read required; do
                     _check_version_required "$self_version" "$required" "$script_dir" "$src_pkg_formal" "$package_formal"
                 done
             done
