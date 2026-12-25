@@ -167,17 +167,15 @@ public:
     }
     __aicore__ inline void Process(int64_t srcOffset, int64_t dstOffset, int n1, int n2, int n3)
     {
-        if (n3 == 0) {
+        int step1 = 0;
+        int step2 = 0;
+        if (!ComputeTileSteps(n1, n2, n3, step1, step2)) {
             return;
         }
-        int b = __builtin_ctz(TILE_LENGTH / n3);
-        int step2 = 1 << ((b + 1) / 2);
-        int step1 = 1 << (b / 2);
 
         for (int i1 = 0; i1 < n1; i1 += step1) {
             for (int i2 = 0; i2 < n2; i2 += step2) {
                 ProcessTile(srcOffset, dstOffset, n1, n2, n3, step1, step2, i1, i2);
-
             }
         }
     }
@@ -185,19 +183,24 @@ public:
         int64_t srcOffset, int64_t dstOffset, int n1, int n2, int n3, int batch, int64_t batchStride, int blockNum,
         int blockIdx)
     {
-        if (n3 == 0) {
-            return;
-        }
         if (blockNum == 0) {
             return;
         }
-        int b = __builtin_ctz(TILE_LENGTH / n3);
-        int step2 = 1 << ((b + 1) / 2);
-        int step1 = 1 << (b / 2);
+        if (blockNum < 0 || batch <= 0) {
+            return;
+        }
+        int step1 = 0;
+        int step2 = 0;
+        if (!ComputeTileSteps(n1, n2, n3, step1, step2)) {
+            return;
+        }
 
         int tileNum1 = n1 / step1;
         int tileNum2 = n2 / step2;
         int64_t tilesPerBatch = static_cast<int64_t>(tileNum1) * tileNum2;
+        if (tilesPerBatch <= 0) {
+            return;
+        }
 
         int64_t totalNum = static_cast<int64_t>(batch) * tilesPerBatch;
         int64_t averageNum = totalNum / blockNum;
@@ -222,6 +225,22 @@ public:
     }
 
 private:
+    __aicore__ inline bool ComputeTileSteps(int n1, int n2, int n3, int &step1, int &step2)
+    {
+        if (n3 == 0) {
+            return false;
+        }
+        if (n1 <= 0 || n2 <= 0) {
+            return false;
+        }
+        if (n3 < 0 || n3 > TILE_LENGTH) {
+            return false;
+        }
+        int b = __builtin_ctz(TILE_LENGTH / n3);
+        step2 = min(1 << ((b + 1) / 2), n2);
+        step1 = min(1 << (b / 2), n1);
+        return step1 > 0 && step2 > 0;
+    }
     __aicore__ inline void ComputeTransposeTile(
         int step1, int n3, LocalTensor<T> &dstLocalReal, LocalTensor<T> &srcLocalReal, int step2,
         LocalTensor<T> &wkReal, LocalTensor<T> &dstLocalImag, LocalTensor<T> &wkImag, LocalTensor<T> &srcLocalImag)
