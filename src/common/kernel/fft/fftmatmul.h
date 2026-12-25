@@ -18,6 +18,44 @@
 #include "mem.h"
 #include "utils.h"
 
+// 两个 matmul kernel 共用的分块初始化（issue #721）：入参非法或 group_id 越界时
+// 将本核工作量清零，避免异常 tiling 产生负数 loop_idx 与越界 GM 偏移。
+__aicore__ __inline__ __attribute__((overloadable, always_inline)) void init_matmul_group_loop(
+    int64_t loop, int64_t m_loop, int32_t step_index, int32_t step_len, int64_t group_num, int64_t group_id,
+    int64_t& loop_per_group, int64_t& loop_per_group_remain, int64_t& loop_per_group_actual)
+{
+    // 除零守卫（G.EXP.22）：group_num/m_loop 为本函数除数，显式排除零值，本核工作量清零直接返回
+    if (group_num == 0 || m_loop == 0) {
+        loop_per_group = 0;
+        loop_per_group_remain = 0;
+        loop_per_group_actual = 0;
+        return;
+    }
+    // 非法入参守卫：非正 loop、负值除数与越界 group_id 同样清零返回
+    if (loop <= 0 || m_loop < 0 || group_num < 0 || group_id < 0 || group_id >= group_num) {
+        loop_per_group = 0;
+        loop_per_group_remain = 0;
+        loop_per_group_actual = 0;
+        return;
+    }
+    if (step_len > 3 && step_index == step_len - 3) {
+        loop_per_group = loop / group_num;
+        loop_per_group_remain = loop % group_num;
+        loop_per_group_actual = loop_per_group;
+        if (group_id < loop_per_group_remain) {
+            loop_per_group_actual++;
+        }
+    } else {
+        loop_per_group = (loop / m_loop) / group_num;
+        loop_per_group_remain = (loop / m_loop) % group_num;
+        loop_per_group_actual = loop_per_group;
+        if (group_id < loop_per_group_remain) {
+            loop_per_group_actual++;
+        }
+        loop_per_group_actual *= m_loop;
+    }
+}
+
 template <bool is_sync, bool trans_b, bool trans_c>
 __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matmul_split_n_kernel(
     bool is_complex_split_out_zN, __gm__ float *__restrict__ gm_a, __gm__ float *__restrict__ gm_b,
@@ -163,31 +201,18 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matm
     SET_FLAG(MTE1, M, EVENT_ID0);
     WAIT_FLAG(MTE1, M, EVENT_ID0);
 
-    int64_t group_num = AscendC::GetBlockNum();
-    if (group_num == 0) {
+    int64_t group_num = static_cast<int64_t>(AscendC::GetBlockNum());
+    if (group_num <= 0) {
         group_num = 1;
     }
-    int64_t group_id = AscendC::GetBlockIdx();
+    int64_t group_id = static_cast<int64_t>(AscendC::GetBlockIdx());
 
     int64_t loop_per_group;
     int64_t loop_per_group_remain;
     int64_t loop_per_group_actual;
-    if (step_len > 3 && step_index == step_len - 3) {
-        loop_per_group = loop / group_num;
-        loop_per_group_remain = loop % group_num;
-        loop_per_group_actual = loop_per_group;
-        if (group_id < loop_per_group_remain) {
-            loop_per_group_actual++;
-        }
-    } else {
-        loop_per_group = (loop / m_loop) / group_num;
-        loop_per_group_remain = (loop / m_loop) % group_num;
-        loop_per_group_actual = loop_per_group;
-        if (group_id < loop_per_group_remain) {
-            loop_per_group_actual++;
-        }
-        loop_per_group_actual *= m_loop;
-    }
+    init_matmul_group_loop(
+        loop, m_loop, step_index, step_len, group_num, group_id, loop_per_group, loop_per_group_remain,
+        loop_per_group_actual);
 
     for (int64_t i = 0; i < loop_per_group_actual; i++) {
         int64_t loop_idx;
@@ -709,31 +734,18 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matm
     SET_FLAG(MTE2, MTE1, EVENT_ID7);
     WAIT_FLAG(MTE2, MTE1, EVENT_ID7);
 
-    int16_t group_num = AscendC::GetBlockNum();
-    if (group_num == 0) {
+    int64_t group_num = static_cast<int64_t>(AscendC::GetBlockNum());
+    if (group_num <= 0) {
         group_num = 1;
     }
-    int16_t group_id = AscendC::GetBlockIdx();
+    int64_t group_id = static_cast<int64_t>(AscendC::GetBlockIdx());
 
     int64_t loop_per_group;
     int64_t loop_per_group_remain;
     int64_t loop_per_group_actual;
-    if (step_len > 3 && step_index == step_len - 3) {
-        loop_per_group = loop / group_num;
-        loop_per_group_remain = loop % group_num;
-        loop_per_group_actual = loop_per_group;
-        if (static_cast<int64_t>(group_id) < loop_per_group_remain) {
-            loop_per_group_actual++;
-        }
-    } else {
-        loop_per_group = (loop / m_loop) / group_num;
-        loop_per_group_remain = (loop / m_loop) % group_num;
-        loop_per_group_actual = loop_per_group;
-        if (static_cast<int64_t>(group_id) < loop_per_group_remain) {
-            loop_per_group_actual++;
-        }
-        loop_per_group_actual *= m_loop;
-    }
+    init_matmul_group_loop(
+        loop, m_loop, step_index, step_len, group_num, group_id, loop_per_group, loop_per_group_remain,
+        loop_per_group_actual);
 
     for (int64_t i = 0; i < loop_per_group_actual; i++) {
         int64_t loop_idx;
