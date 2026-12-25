@@ -58,7 +58,10 @@ CORE_STUB = r"""#pragma once
 #include <memory>
 #include <vector>
 #include "acl/acl.h"
-constexpr double K_PI = 3.14159265358979323846;
+// GenABTable 相位生成改走 RealFftRoot（issue #1114）：桩编译 TU 需要真实
+// fft_real_root.h 提供 RealFftRoot/K_PI/K_2PI（真实实现直拷，不造桩替身），
+// K_PI 不再在此重复定义以避免与该头冲突
+#include "fft_real_root.h"
 constexpr int64_t BIAS_SIZE = 1024;
 constexpr int64_t BIASC_SIZE = 2048;
 #define CHECK_ACL(call) do { aclError e = (call); if (e) return e; } while (0)
@@ -184,6 +187,11 @@ def test_r2c_fft_catches_exceptions_compiled(tmp_path):
     (inc / "acl" / "acl.h").write_text(ACL_STUB, encoding="utf-8")
     (inc / "tiling" / "platform" / "platform_ascendc.h").write_text(
         PLATFORM_STUB, encoding="utf-8"
+    )
+    # RealFftRoot 所在头直拷入桩目录（独立头，仅依赖 <cmath>/<cstdint>，可原样编译）
+    (inc / "fft_real_root.h").write_text(
+        (ROOT / "src" / "common" / "host" / "fft_real_root.h").read_text(encoding="utf-8"),
+        encoding="utf-8",
     )
     (inc / "fft_common_core.h").write_text(CORE_STUB, encoding="utf-8")
     (inc / "fft_all_mix_tiling_data.h").write_text(

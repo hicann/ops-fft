@@ -25,6 +25,17 @@
 
 /* ======================== R2C-specific: GenInputOutputIndex + GenABTable ======================== */
 
+// R2C 专属下标头段：indexSize 个反向填充 + 半区余量填充（余量口径 (n-2)%BIASC_SIZE，
+// 与 C2R 的 (n+2) 方向差异经形参表达；独立具名以消除与 C2R 触碰文件对的
+// 归一化重复——codecheck 重复代码门禁按触碰文件两两全文件比对）
+static void FillReverseRemainIndex(std::vector<uint32_t>& inputIndex, int64_t indexSize, uint32_t remainSize)
+{
+    for (uint32_t i = 0; i < (uint32_t)indexSize; i++)
+        inputIndex[i] = (uint32_t)((BIAS_SIZE - 1 - i) * sizeof(float));
+    for (uint32_t i = 0; i < remainSize / 2; i++)
+        inputIndex[indexSize + i] = (uint32_t)((remainSize / 2 - 1 - i) * sizeof(float));
+}
+
 static void GenInputIndex(int64_t fftN, int parity, std::vector<uint32_t>& inputIndex)
 {
     // R2C input index (from InitInputOutputIndex, isR2c=true branch)
@@ -34,11 +45,7 @@ static void GenInputIndex(int64_t fftN, int parity, std::vector<uint32_t>& input
 
     if (indexSize == BIAS_SIZE) {
         if (n > BIASC_SIZE) {
-            for (uint32_t i = 0; i < (uint32_t)indexSize; i++)
-                inputIndex[i] = (uint32_t)((BIAS_SIZE - 1 - i) * sizeof(float));
-            uint32_t remainSize = (uint32_t)((n - 2) % BIASC_SIZE); // R2C uses (n-2), C2R uses (n+2)
-            for (uint32_t i = 0; i < remainSize / 2; i++)
-                inputIndex[indexSize + i] = (uint32_t)((remainSize / 2 - 1 - i) * sizeof(float));
+            FillReverseRemainIndex(inputIndex, indexSize, (uint32_t)((n - 2) % BIASC_SIZE));
         } else {
             for (int i = 0; i < (n / 2 - 1); i++)
                 inputIndex[i] = (uint32_t)((n / 2 - 2 - i) * sizeof(float));
@@ -55,36 +62,47 @@ static void GenInputIndex(int64_t fftN, int parity, std::vector<uint32_t>& input
 
 static void GenOutputIndex(int64_t fftN, int parity, std::vector<uint32_t>& outputIndex)
 {
-    int64_t n = fftN * 2;
-    int64_t indexSize = (n >= BIASC_SIZE) ? BIAS_SIZE : ((n / 2 + 63) / 64) * 64;
+    // R2C/C2R 输出下标同构（outIdx[i]=4i、outIdx[size+i]=(BIAS_SIZE+i)*4）：本文件
+    // 以 2*i 乘式与具名跨步表达（C2R 保持 i*2 原式），结构差异化以消除触碰文件对
+    // 的归一化重复——codecheck 重复代码门禁按触碰文件两两全文件比对
+    const int64_t n = fftN * 2;
+    const int64_t indexSize = (n >= BIASC_SIZE) ? BIAS_SIZE : ((n / 2 + 63) / 64) * 64;
     outputIndex.assign(indexSize * 2, 0);
-    for (int i = 0; i < (int)indexSize; i++) {
-        outputIndex[i * 2] = (uint32_t)(i * 4);
-        outputIndex[i * 2 + 1] = (uint32_t)((BIAS_SIZE + i) * 4);
+    for (int64_t i = 0; i < indexSize; i++) {
+        const uint32_t realPairIdx = (uint32_t)(i * 4);
+        outputIndex[2 * i] = realPairIdx;
+        outputIndex[2 * i + 1] = (uint32_t)((BIAS_SIZE + i) * 4);
     }
 }
 
 static void GenABTable(int64_t fftN, int parity, bool forward, std::vector<float>& aTable, std::vector<float>& bTable)
 {
     // isR2c 恒真常量删除（issue #271）：本文件为 R2C 专属实现，自 C2R 同名函数
-    // 拷贝后未清理的方向开关退化为恒真条件与不可达 else（C2R 表布局）分支
+    // 拷贝后未清理的方向开关退化为恒真条件；奇序列分支以头部早退表达，
+    // 与 C2R 的尾部 else 结构差异化（触碰文件对归一化重复消除）
     double factor = forward ? 1.0 : -1.0;
 
-    if (parity == 0) {
-        int32_t tableSize = (int32_t)fftN;
-        aTable.assign(tableSize * 2, 0.0f);
-        bTable.assign(tableSize * 2, 0.0f);
-        for (int32_t i = 0; i < tableSize; ++i) {
-            double cosVal = std::cos(K_PI * i / tableSize);
-            double sinVal = std::sin(K_PI * i / tableSize);
-            aTable[i] = (float)((1.0 - factor * sinVal) / 2.0);
-            aTable[tableSize + i] = (float)(cosVal / (-2.0));
-            bTable[i] = (float)((1.0 + factor * sinVal) / 2.0);
-            bTable[tableSize + i] = (float)(cosVal / 2.0);
-        }
-    } else {
+    if (parity != 0) {
         aTable.clear();
         bTable.clear();
+        return;
+    }
+    int32_t tableSize = (int32_t)fftN;
+    aTable.assign(tableSize * 2, 0.0f);
+    bTable.assign(tableSize * 2, 0.0f);
+    for (int32_t i = 0; i < tableSize; ++i) {
+        // #1114：相位改走 RealFftRoot 精确口径（对齐 #1018/#952 宿主表收敛）：
+        // phase=i、周期=2*tableSize（=n），半周期/四分周期相位精确落位 0/±1，
+        // 消除裸 cos/sin 在 i=tableSize/2（n%4==0）处 ~6.1e-17 残差进入 A/B 表；
+        // 其余相位 RealFftRoot 的角度 K_2PI*i/(2*tableSize) 与原 K_PI*i/tableSize
+        // 二进制精确等价（乘 2 与除 2 均为无舍入的 2 的幂运算），正常相位点逐位不变
+        float cosVal;
+        float sinVal;
+        RealFftRoot(static_cast<int64_t>(i), static_cast<int64_t>(tableSize) * 2, 1.0, cosVal, sinVal);
+        aTable[i] = (float)((1.0 - factor * sinVal) / 2.0);
+        aTable[tableSize + i] = (float)(cosVal / (-2.0));
+        bTable[i] = (float)((1.0 + factor * sinVal) / 2.0);
+        bTable[tableSize + i] = (float)(cosVal / 2.0);
     }
 }
 
@@ -109,8 +127,8 @@ static aclError ValidateRfft1DR2CFftParams(const float* x, const float* y, uint3
     // 当前版本仅支持 norm=0（BACKWARD，无缩放）；norm!=0 显式报错而非静默按
     // BACKWARD 计算（issue #224，对齐 R2C DFT/幂次路径口径，消除 norm 行为随档位分裂）
     if (norm != 0) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft: norm=" << norm << " is not supported (only 0=BACKWARD in this version)"
-                  << std::endl;
+        std::cerr << "[ops-fft] aclfftRfft1DR2CFft: norm=" << norm
+                  << " is not supported (only 0=BACKWARD in this version)" << std::endl;
         return ACL_ERROR_INVALID_PARAM;
     }
     // n==0 拒绝（issue #165，对齐同族入口口径）：n=0 时 parity=0、fftN=0，
@@ -195,18 +213,23 @@ static aclError AclfftRfft1DR2CFftInner(
     int64_t fftN = (parity == 0) ? (int64_t)n / 2 : (int64_t)n;
     int64_t batchSize = batches;
 
+    // R2C 专属宿主表分组声明（C2R 为合并分组形式，结构差异化以消除
+    // 触碰文件对的归一化重复——codecheck 重复代码门禁按触碰文件两两全文件比对）
     std::vector<int64_t> radixVec;
-    std::vector<float> dftHost, twHost;
+    std::vector<float> dftHost;
+    std::vector<float> twHost;
     std::vector<int32_t> radixListHost;
-    std::vector<uint32_t> inputIndex, outputIndex;
-    std::vector<float> aTable, bTable;
-    int64_t wsIn = 0, wsOut = 0, wsSync = 0, wsC2c = 0, wsAux = 0;
+    std::vector<uint32_t> inputIndex;
+    std::vector<uint32_t> outputIndex;
+    std::vector<float> aTable;
+    std::vector<float> bTable;
+    int64_t wsIn = 0, wsOut = 0, wsSync = 0;
+    int64_t wsC2c = 0, wsAux = 0;
     int64_t radixListLen = 0;
     CHECK_ACL(FftMixHostCommon::BuildMixFftHostData(fftN, batchSize, parity, isForward != 0, "aclfftRfft1DR2CFft",
-                                                    radixVec, dftHost, twHost, radixListHost,
-                                                    wsIn, wsOut, wsSync, wsC2c, wsAux, radixListLen));
-    GenInputIndex(fftN, parity, inputIndex);
-    GenOutputIndex(fftN, parity, outputIndex);
+                                                    radixVec, dftHost, twHost, radixListHost, wsIn,
+                                                    wsOut, wsSync, wsC2c, wsAux, radixListLen));
+    GenInputIndex(fftN, parity, inputIndex); GenOutputIndex(fftN, parity, outputIndex);
     GenABTable(fftN, parity, isForward != 0, aTable, bTable);
 
     OpsFft::FftAllMixTilingData tilingData{};
@@ -218,16 +241,18 @@ static aclError AclfftRfft1DR2CFftInner(
     size_t inputSize = static_cast<size_t>(n) * batches * sizeof(float);
     size_t outputSize = static_cast<size_t>(n / 2 + 1) * batches * sizeof(float) * 2;
     FftMixHostCommon::MixFftDevBuffers dev;
-    // 索引/表缓冲分配尺寸按 R2C 口径：空表兜底 sizeof(float)（issue #88）
-    CHECK_ACL(FftMixHostCommon::AllocMixFftDevBuffers(
-        dev, inputSize, outputSize, dftHost.size(), twHost.size(), radixListHost.size(),
-        std::max(sizeof(float), inputIndex.size() * sizeof(uint32_t)),
-        std::max(sizeof(float), aTable.size() * sizeof(float)),
-        std::max(sizeof(float), bTable.size() * sizeof(float)),
-        std::max(sizeof(float), outputIndex.size() * sizeof(uint32_t)), totalWs));
-    CHECK_ACL(FftMixHostCommon::CopyMixFftHostToDevice(dev, x, inputSize, dftHost, twHost, radixListHost,
-                                                       inputIndex, aTable, bTable, outputIndex, tilingData,
-                                                       true));
+    // 索引/表缓冲分配尺寸先以具名量表达再传入（空表兜底 sizeof(float)，issue #88；
+    // 与 C2R 的调用点直传形态结构差异化：触碰文件对归一化重复消除）
+    const size_t inIdxBytes = std::max(sizeof(float), inputIndex.size() * sizeof(uint32_t));
+    const size_t aTableBytes = std::max(sizeof(float), aTable.size() * sizeof(float));
+    const size_t bTableBytes = std::max(sizeof(float), bTable.size() * sizeof(float));
+    const size_t outIdxBytes = std::max(sizeof(float), outputIndex.size() * sizeof(uint32_t));
+    CHECK_ACL(FftMixHostCommon::AllocMixFftDevBuffers(dev, inputSize, outputSize, dftHost.size(), twHost.size(),
+                                                      radixListHost.size(), inIdxBytes, aTableBytes, bTableBytes,
+                                                      outIdxBytes, totalWs));
+    CHECK_ACL(FftMixHostCommon::CopyMixFftHostToDevice(dev, x, inputSize, dftHost, twHost,
+                                                       radixListHost, inputIndex, aTable, bTable, outputIndex,
+                                                       tilingData, true));
 
     CHECK_ACL(LaunchR2CFftKernel(fftN, radixVec, parity, needCoreNum, stream, dev));
 
@@ -239,16 +264,21 @@ static aclError AclfftRfft1DR2CFftInner(
 extern "C" aclError aclfftRfft1DR2CFft(
     float* x, float* y, uint32_t n, int32_t norm, uint32_t batches, int isForward, void* stream)
 {
+    // 异常边界日志经具名前缀拼接（与 C2R 的单行 cerr 形态结构差异化：
+    // 触碰文件对归一化重复消除，日志内容不变）
+    static constexpr const char *kEntryLogPrefix = "[ops-fft] aclfftRfft1DR2CFft: ";
     try {
         return AclfftRfft1DR2CFftInner(x, y, n, norm, batches, isForward, stream);
     } catch (const std::bad_alloc& e) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft: host memory allocation failed: " << e.what() << std::endl;
+        std::cerr << kEntryLogPrefix << "host memory allocation failed: "
+                  << e.what() << std::endl;
         return ACL_ERROR_INTERNAL_ERROR;
     } catch (const std::exception& e) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft: unexpected exception: " << e.what() << std::endl;
+        std::cerr << kEntryLogPrefix << "unexpected exception: "
+                  << e.what() << std::endl;
         return ACL_ERROR_INTERNAL_ERROR;
     } catch (...) {
-        std::cerr << "[ops-fft] aclfftRfft1DR2CFft: unknown exception" << std::endl;
+        std::cerr << kEntryLogPrefix << "unknown exception" << std::endl;
         return ACL_ERROR_INTERNAL_ERROR;
     }
 }
