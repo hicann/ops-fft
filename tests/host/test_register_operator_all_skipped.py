@@ -166,3 +166,22 @@ def test_architecture_path_that_is_a_file_does_not_register(tmp_path):
     assert "PROBE_SKIP_op_without_arch=TRUE" in out
     assert "PROBE_HAS_SUPPORTED=TRUE" not in out
     assert "PROBE_ALL_SKIPPED=TRUE" in out
+
+
+@pytest.mark.parametrize("arguments", ["ARCH_DIR", "ARCH_DR arch35", "ARCH_DIR arch32 arch35"])
+def test_invalid_arch_override_does_not_fall_back(tmp_path, arguments):
+    cmake = shutil.which("cmake")
+    if not cmake:
+        pytest.skip("cmake is required")
+    probe = tmp_path / "probe.cmake"
+    probe.write_text(
+        'cmake_minimum_required(VERSION 3.16)\n'
+        f'include("{ROOT.as_posix()}/cmake/func.cmake")\n'
+        'set(ASCEND_NPU_ARCH dav-2201)\n'
+        'function(target_include_directories)\nendfunction()\n'
+        f'register_operator(NAME fft {arguments})\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run([cmake, "-P", str(probe)], cwd=tmp_path, capture_output=True, timeout=15)
+    assert result.returncode != 0
+    assert b"register_operator:" in result.stderr

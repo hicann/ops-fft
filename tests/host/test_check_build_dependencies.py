@@ -204,3 +204,26 @@ def test_check_build_deps_rejects_odd_length_deps(tmp_path):
     result = _run_check(tmp_path, "runtime")
     assert result.returncode != 0
     assert "even number of elements" in result.stderr
+
+
+def test_empty_sdk_cannot_resolve_packages_in_working_directory(tmp_path):
+    _write_pkg_version(tmp_path, "runtime", "9.0")
+    cmd = [sys.executable, str(SCRIPT), "", "runtime", ">=8.5"]
+    result = subprocess.run(cmd, cwd=tmp_path, capture_output=True, check=False)
+    assert result.returncode != 0
+    assert b"install path" in result.stderr
+    cmd[2] = "."
+    assert subprocess.run(cmd, cwd=tmp_path, check=False).returncode == 0
+
+
+def test_dependency_name_cannot_select_metadata_outside_sdk(tmp_path):
+    sdk = tmp_path / "sdk"
+    _write_pkg_version(sdk, "runtime", "8.0")
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "version.info").write_text("Version=8.0\n", encoding="utf-8")
+    for name in (str(other), "../../../other", r"C:\sdk\runtime", r"..\runtime"):
+        result = _run_check(sdk, name, "8.0", "missing", "8.0")
+        assert "Invalid package name" in result.stderr
+        assert "missing" in result.stderr
+        assert _run_check(sdk, name, "8.0").returncode != 0

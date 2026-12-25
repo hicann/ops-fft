@@ -156,3 +156,22 @@ def test_package_fields_do_not_expand_into_lists(tmp_path, declaration):
     result = subprocess.run([cmake, "-P", str(script)], capture_output=True, check=False)
     assert result.returncode != 0
     assert b"single" in result.stderr
+
+
+def test_dependency_gate_locates_its_scripts_outside_source_tree(tmp_path):
+    import sys
+
+    cmake = shutil.which("cmake") or pytest.skip("CMake required")
+    sdk = tmp_path / "test sdk"
+    write_sdk(sdk, "9.0.0")
+    probe = tmp_path / "check.cmake"
+    probe.write_text(
+        f'include("{ROOT.as_posix()}/cmake/func.cmake")\n'
+        f'include("{ROOT.as_posix()}/version.cmake")\n'
+        'check_pkg_build_deps(ops_fft)\n', encoding="utf-8",
+    )
+    result = subprocess.run(
+        [cmake, f"-DOPS_FFT_PYTHON_EXECUTABLE={sys.executable}", f"-DASCEND_HOME_PATH={sdk}",
+         "-P", str(probe)], cwd=tmp_path, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr

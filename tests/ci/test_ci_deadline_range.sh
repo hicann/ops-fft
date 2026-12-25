@@ -35,3 +35,18 @@ for key in UT_TIMEOUT_SECONDS SMOKE_TIMEOUT_SECONDS SMOKE_TEST_TIMEOUT_SECONDS; 
         exit 1
     fi
 done
+
+# Both the import probe and the timed test must use the caller's interpreter
+# even when PYTHON names a relative path next to the caller (issue #1088).
+mkdir -p "caller/venv bin" tests/scripts
+cat > "caller/venv bin/python" <<'SH'
+#!/bin/bash
+echo "$1" >> calls
+SH
+chmod +x "caller/venv bin/python"
+touch tests/scripts/run_bash_tests.sh
+(
+    cd caller
+    PYTHON="./venv bin/python" UT_TIMEOUT_SECONDS=15 bash ../scripts/ci/run_host_ut.sh --skip-install
+)
+test "$(cat calls)" = $'-c\n-m'

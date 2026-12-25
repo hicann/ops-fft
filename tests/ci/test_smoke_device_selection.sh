@@ -17,6 +17,9 @@ touch src/fft1_d/tests/fft1_d_test.h
 sed 's/\r$//' "$root/scripts/ci/run_smoke.sh" > scripts/ci/run_smoke.sh
 cat > scripts/ci/smoke_suite.sh <<'SH'
 set -eu
+if [ -n "${EXPECTED_SDK:-}" ]; then
+    test "$ASCEND_HOME_PATH" -ef "$EXPECTED_SDK"
+fi
 test "$DEVICE_ID" = "$EXPECTED"
 test "$NPU_DEVICE_ID" = "$EXPECTED"
 test "${OPS_FFT_TEST_DEVICE:-}" = "$EXPECTED"
@@ -26,3 +29,11 @@ export ASCEND_HOME_PATH="$sandbox"
 DEVICE_ID=3 EXPECTED=3 bash scripts/ci/run_smoke.sh fft1_d
 OPS_FFT_TEST_DEVICE=2 EXPECTED=2 bash scripts/ci/run_smoke.sh fft1_d
 EXPECTED=0 bash scripts/ci/run_smoke.sh fft1_d
+
+# A relative ASCEND_HOME_PATH set in a caller subdirectory must survive the
+# launcher's cd to the repository root (issue #1087).
+mkdir -p caller/sdk sdk
+(
+    cd caller
+    ASCEND_HOME_PATH=sdk EXPECTED_SDK="$sandbox/caller/sdk" EXPECTED=0 bash ../scripts/ci/run_smoke.sh fft1_d
+)

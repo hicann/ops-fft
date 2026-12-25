@@ -141,3 +141,12 @@ def test_real_fft_entry_selects_fft1_d_checks(tmp_path, changed):
         timeout=30,
     )
     assert result.stdout.splitlines() == ["reason=selected", f"ops=fft1_d,{owner}"]
+
+
+def test_windows_manifest_cannot_skip_shared_smoke_template(tmp_path):
+    assert run_selector(tmp_path, "tests\\all_tests.cpp.in\n") == [
+        "reason=all", "ops=fft1_d,irfft1_d",
+    ]
+    assert run_selector(tmp_path / "single", "src\\irfft1_d\\tests\\test.cpp\n") == [
+        "reason=selected", "ops=irfft1_d",
+    ]

@@ -16,6 +16,7 @@ import argparse
 import logging
 import os
 import sys
+from pathlib import PureWindowsPath
 from typing import List, NamedTuple, Optional, Tuple
 
 
@@ -52,6 +53,9 @@ def read_pkg_version(
     recv: Receiver, ascend_install_path: str, name: str
 ) -> Optional[str]:
     """读取包版本。"""
+    if name in ("", ".", "..") or PureWindowsPath(name).name != name:
+        recv.err_msgs.append(f"Invalid package name: {name!r}")
+        return None
     filepath = os.path.join(ascend_install_path, "share", "info", name, "version.info")
     if not os.path.isfile(filepath):
         recv.err_msgs.append(f"{filepath} does not exist in read_pkg_version!")
@@ -224,6 +228,10 @@ def main():
     )
     if len(args.deps) % 2 != 0:
         logging.error("The deps argument must contain an even number of elements!")
+        return False
+
+    if args.deps and not args.ascend_install_path.strip():
+        logging.error("Missing Ascend install path for dependency checks.")
         return False
 
     recv = Receiver([], [])

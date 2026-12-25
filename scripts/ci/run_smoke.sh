@@ -9,6 +9,13 @@
 # Select PR-related operator tests, build once, then run each with an execution deadline.
 set -euo pipefail
 
+# Keep the caller's SDK selection when switching to the repository root (issue #1087).
+sdk_path="${ASCEND_HOME_PATH:-}"
+case "${sdk_path//\\//}" in
+    ""|/*|[a-zA-Z]:/*) ;;
+    *) export ASCEND_HOME_PATH="$PWD/$ASCEND_HOME_PATH" ;;
+esac
+
 ROOT_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 PYTHON_BIN=${PYTHON:-python3}
 if [[ "${PYTHON_BIN}" == */* && "${PYTHON_BIN}" != /* && "${PYTHON_BIN}" != [a-zA-Z]:* ]]; then

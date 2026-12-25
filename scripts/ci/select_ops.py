@@ -81,7 +81,7 @@ def _mapping_ops(paths: List[str]) -> Set[str]:
 
 
 def _normalize_path(path: str) -> str:
-    path = path.strip()
+    path = path.strip().replace("\\", "/")
     return str(PurePosixPath(path)) if path else ""
 
 

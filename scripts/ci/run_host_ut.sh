@@ -10,6 +10,11 @@
 set -euo pipefail
 
 ROOT_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+PYTHON_BIN=${PYTHON:-python3}
+case "$PYTHON_BIN" in
+    /*|[a-zA-Z]:/*) ;;
+    */*) PYTHON_BIN="$PWD/$PYTHON_BIN" ;;
+esac
 cd "${ROOT_PATH}"
 SKIP_INSTALL=OFF
 EXTRA_ARGS=()
@@ -31,7 +36,6 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-PYTHON_BIN=${PYTHON:-python3}
 UT_TIMEOUT_SECONDS=${UT_TIMEOUT_SECONDS:-2340}
 case "${UT_TIMEOUT_SECONDS}" in
     ''|*[!0-9]*)

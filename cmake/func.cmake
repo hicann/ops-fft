@@ -47,6 +47,14 @@ function(register_operator)
         ${ARGN}
     )
 
+    # 用真值而非 DEFINED 判断：cmake_parse_arguments 对"无残留"时变量是否被
+    # 定义（值为空串）因 CMake 版本/调用形式而异（issue #1098 检视意见），
+    # 空串真值为假，两种语义下合法调用都不会误报
+    if(ARG_KEYWORDS_MISSING_VALUES OR ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "register_operator: missing values [${ARG_KEYWORDS_MISSING_VALUES}] "
+                            "or unexpected arguments [${ARG_UNPARSED_ARGUMENTS}]")
+    endif()
+
     # 必需参数检查
     if(NOT ARG_NAME)
         message(FATAL_ERROR "register_operator: NAME parameter is required")
@@ -162,6 +170,8 @@ endfunction()
 #
 # 功能: 替换依赖版本变量中的 CUR_MAJOR_MINOR_VER 占位符
 ##############################################################################
+get_filename_component(_ops_fft_version_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
 macro(replace_cur_major_minor_ver)
     string(REPLACE CUR_MAJOR_MINOR_VER "${CANN_VERSION_${CANN_VERSION_CURRENT_PACKAGE}_VERSION_MAJOR_MINOR}" depend "${depend}")
 endmacro()
@@ -286,7 +296,7 @@ function(check_pkg_build_deps pkg_name)
         set(_pkg_ascend_home_path "$ENV{ASCEND_HOME_PATH}")
     endif()
     execute_process(
-        COMMAND ${OPS_FFT_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_build_dependencies.py
+        COMMAND ${OPS_FFT_PYTHON_EXECUTABLE} ${_ops_fft_version_root}/scripts/check_build_dependencies.py
                 "${_pkg_ascend_home_path}" ${CANN_VERSION_${pkg_name}_BUILD_DEPS}
         RESULT_VARIABLE result
     )
@@ -307,9 +317,9 @@ endfunction()
 function(add_version_info_targets)
     foreach(pkg_name ${CANN_VERSION_PACKAGES})
         add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/version.${pkg_name}.info
-            COMMAND ${OPS_FFT_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_version_info.py --output ${CMAKE_BINARY_DIR}/version.${pkg_name}.info
+            COMMAND ${OPS_FFT_PYTHON_EXECUTABLE} ${_ops_fft_version_root}/scripts/generate_version_info.py --output ${CMAKE_BINARY_DIR}/version.${pkg_name}.info
                     "${CANN_VERSION_${pkg_name}_VERSION}" ${CANN_VERSION_${pkg_name}_RUN_DEPS}
-            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/version.cmake ${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_version_info.py
+            DEPENDS ${_ops_fft_version_root}/version.cmake ${_ops_fft_version_root}/scripts/generate_version_info.py
             VERBATIM
         )
         add_custom_target(version_${pkg_name}_info ALL DEPENDS ${CMAKE_BINARY_DIR}/version.${pkg_name}.info)

@@ -20,6 +20,11 @@ import pytest
 
 SOURCE = Path(__file__).resolve().parents[2] / "src/common/host/test_helper.py"
 
+# Failure classes that may interrupt golden generation mid-write. SystemExit is
+# referenced only here at module level: test functions must not raise it directly
+# (G.ERR.11 allows SystemExit outside function bodies).
+INTERRUPTION_FAILURES = (OSError, KeyboardInterrupt, SystemExit)
+
 
 def load_case_helper(monkeypatch):
     spec = importlib.util.spec_from_file_location("fft_case_helper", SOURCE)
@@ -43,6 +48,25 @@ def test_duplicate_generator_names_keep_previous_data(tmp_path, monkeypatch, opt
     assert helper.gen_main(configs, lambda cfg, seed: calls.append(cfg)) == 1
     assert original.read_bytes() == b"previous"
     assert not calls
+
+
+@pytest.mark.parametrize("selector", [[], ["--case", "fft"], ["--cases", "fft"]])
+@pytest.mark.parametrize("failure", INTERRUPTION_FAILURES)
+def test_interrupted_generator_discards_partial_golden(tmp_path, monkeypatch, selector, failure):
+    helper = load_case_helper(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["generate", *selector])
+    neighbor = tmp_path / "fft_b8_golden.bin"
+    neighbor.write_bytes(b"keep")
+
+    def fail_after_write(config, seed):
+        (tmp_path / "fft_golden.bin").write_bytes(b"partial")
+        raise failure("write failed")
+
+    with pytest.raises(failure, match="write failed"):
+        helper.gen_main([{"name": "fft"}], fail_after_write)
+    assert not (tmp_path / "fft_golden.bin").exists()
+    assert neighbor.read_bytes() == b"keep"
 
 
 def test_compare_deduplicates_case_filter(tmp_path, monkeypatch, caplog):
@@ -156,3 +180,32 @@ def test_generator_reuses_one_shot_configs(tmp_path, monkeypatch, selector):
     assert helper.gen_main(configs, lambda cfg, _: received.append(cfg["name"])) == 0
     assert received == ["fft"]
     assert helper.gen_main(iter([]), lambda *_: None) != 0
+
+
+@pytest.mark.parametrize("name", [r"C:\other", "C:other", r"..\other", "dir/case"])
+def test_case_path_checks_are_host_independent(monkeypatch, name):
+    helper = load_case_helper(monkeypatch)
+    assert not helper.valid_case_name(name)
+
+
+def test_case_path_is_rejected_before_cleanup_or_comparison(tmp_path, monkeypatch):
+    helper = load_case_helper(monkeypatch)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(sys, "argv", ["generate"])
+    outside = tmp_path / "other_output.bin"
+    outside.write_bytes(b"previous")
+    original = work / "fft_output.bin"
+    original.write_bytes(b"keep")
+    calls = []
+    configs = [{"name": "fft"}, {"name": "../other"}]
+    assert helper.gen_main(configs, lambda cfg, seed: calls.append(cfg)) == 1
+    assert outside.read_bytes() == b"previous"
+    assert original.read_bytes() == b"keep"
+    assert not calls
+    monkeypatch.setattr(sys, "argv", ["compare", "--case", "../other"])
+    (tmp_path / "other_golden.bin").touch()
+    monkeypatch.setattr(helper, "compare_one", lambda *args, **kwargs: True)
+    assert helper.compare_main(work, {"../other": {"atol": 0, "rtol": 0}}) == 1
+    assert outside.read_bytes() == b"previous"

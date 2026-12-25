@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import sys
+from pathlib import PureWindowsPath
 
 import numpy as np
 import torch
@@ -183,6 +184,13 @@ def conflicting_case_selectors(args):
     return True
 
 
+def valid_case_name(name):
+    if not name or PureWindowsPath(name).name != name:
+        logger.error("Expected a case name without a directory: %r", name)
+        return False
+    return True
+
+
 def compare_main(curr_dir, configs):
     parser = argparse.ArgumentParser()
     parser.add_argument("--atol", type=ordered_tolerance, default=None)
@@ -193,6 +201,8 @@ def compare_main(curr_dir, configs):
         return 2
     if not configs:
         logger.error("No FFT test cases registered")
+        return 1
+    if not all(valid_case_name(name) for name in configs):
         return 1
     if args.case is not None:
         cfg = configs.get(args.case)
@@ -250,11 +260,24 @@ def _unique_case_names(configs):
     seen = set()
     for config in configs:
         name = config["name"]
+        if not valid_case_name(name):
+            return False
         if name in seen:
             logger.error("Duplicate generator case: %s", name)
             return False
         seen.add(name)
     return True
+
+
+def _generate_case(config, seed, generate):
+    directory = os.getcwd()
+    completed = False
+    try:
+        generate(config, seed)
+        completed = True
+    finally:
+        if not completed:
+            cleanup_case(directory, config["name"])
 
 
 def gen_main(configs, gen_one_fn):
@@ -277,7 +300,7 @@ def gen_main(configs, gen_one_fn):
             return 1
         cleanup_case(os.getcwd(), cfg["name"])
         with contextlib.redirect_stdout(io.StringIO()):
-            gen_one_fn(cfg, args.seed)
+            _generate_case(cfg, args.seed, gen_one_fn)
     else:
         case_filter = parse_case_filter(args.cases)
         selected = configs
@@ -295,6 +318,6 @@ def gen_main(configs, gen_one_fn):
             cleanup_case(os.getcwd(), cfg["name"])
         logger.info(f"Generating golden data with seed={args.seed}...")
         for cfg in selected:
-            gen_one_fn(cfg, args.seed)
+            _generate_case(cfg, args.seed, gen_one_fn)
         logger.info(f"Done. {len(selected)} test cases generated.")
     return 0
