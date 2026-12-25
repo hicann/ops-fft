@@ -2528,6 +2528,13 @@ __aicore__ __inline__ void combine_RI(__gm__ float *__restrict__ gm_input, __gm_
 
 __aicore__ inline bool ValidateFft1DNTiling(const __gm__ int32_t *tiling_para)
 {
+    constexpr int32_t WORKSPACE_TILE_ELEMS = 128 * 128;
+    constexpr int32_t MAX_SYNC_TILING_NUM = WORKSPACE_LEN / (2 * WORKSPACE_TILE_ELEMS);
+    // Single workspace slot holds 16384 floats: M = 2 * radix and N0 = (M < 128 ? 256 : 128),
+    // so M * N0 <= WORKSPACE_TILE_ELEMS holds only for radix <= 32 or radix == 64.
+    constexpr int32_t MAX_RADIX = 64;
+    constexpr int32_t MAX_SMALL_N0_RADIX = 32;
+
     const int32_t inputN = tiling_para[0];
     const int32_t batchSize = tiling_para[1];
     const int32_t repeatBatchSize = tiling_para[2];
@@ -2540,12 +2547,19 @@ __aicore__ inline bool ValidateFft1DNTiling(const __gm__ int32_t *tiling_para)
     for (int32_t i = 0; i < iterCount; i++) {
         const int32_t radix = tiling_para[4 + i];
         const int32_t syncNum = tiling_para[24 + i];
-        if (radix <= 0 || syncNum <= 0 || prod > static_cast<int64_t>(inputN) / radix) {
+        const bool validRadix = (radix > 0 && radix <= MAX_SMALL_N0_RADIX) || radix == MAX_RADIX;
+        if (!validRadix) {
+            return false;
+        }
+        if (syncNum <= 0 || syncNum > MAX_SYNC_TILING_NUM) {
+            return false;
+        }
+        if (prod > static_cast<int64_t>(inputN) / radix) {
             return false;
         }
         prod *= radix;
     }
-    return true;
+    return prod == static_cast<int64_t>(inputN);
 }
 
 extern "C" __global__ __aicore__ void fft_n(__gm__ uint8_t *__restrict__ ffts_addr, __gm__ float *__restrict__ gm_input,
