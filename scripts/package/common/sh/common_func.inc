@@ -576,13 +576,14 @@ version_constraints_satisfied() {
     local requirement="$1" provider_ver="$2" constraint constraint_list
     case "${requirement}" in
         \[*|\(*) constraint_list="${requirement}" ;;
+        *,)      return 1 ;;  # Command substitution strips trailing newlines.
         *)       constraint_list=$(printf '%s' "${requirement}" | tr ',' '\n') ;;
     esac
     while IFS= read -r constraint; do
         constraint="${constraint#"${constraint%%[![:space:]]*}"}"
         constraint="${constraint%"${constraint##*[![:space:]]}"}"
         if [ "${constraint}" = "" ]; then
-            continue
+            return 1
         fi
         case "${constraint}" in
             \[*|\(*) version_valid "${constraint}" "${provider_ver}" || return 1 ;;

@@ -402,3 +402,67 @@ def test_package_name_empty_logs_resolved_xml_path(tmp_path, monkeypatch):
     assert PACKAGE.main(main_args=args) == PACKAGE.FAIL
     expected_xml = os.path.join(str(tmp_path), "cfg/pkg.xml")
     assert any(expected_xml in msg for msg in logged), logged
+
+
+def test_version_header_widens_before_signed_int_overflow():
+    from common.py.pkg_parser import IllegalVersionDir, render_semver
+
+    normal = dict(render_semver("FFT", "214.74.83"))["FFT_VERSION_NUM"]
+    assert "LL" not in normal
+    for version in ("214.74.84", "214.75.0", "215.0.0-rc.1"):
+        expression = dict(render_semver("FFT", version))["FFT_VERSION_NUM"]
+        assert "10000000LL" in expression
+    with pytest.raises(IllegalVersionDir, match="VERSION_NUM"):
+        dict(render_semver("FFT", "922337203686.0.0"))
+
+
+def test_filelist_encoding_failure_preserves_last_manifest(tmp_path, monkeypatch):
+    from common.py import filelist
+
+    build = tmp_path / "build"
+    build.mkdir()
+    target = build / "filelist.csv"
+    target.write_bytes(b"previous")
+    monkeypatch.setattr(filelist, "TOP_DIR", str(tmp_path))
+    monkeypatch.setattr(filelist, "file_item_to_string", lambda item: "lib/\udcff.so")
+    with pytest.raises(UnicodeError):
+        filelist.generate_filelist([object()], target.name)
+    assert target.read_bytes() == b"previous"
+    assert list(build.iterdir()) == [target]
+    filelist.generate_filelist([], target.name)
+    assert target.read_text(encoding="utf-8") == filelist.get_filelist_header_string() + "\n"
+
+
+def test_size_check_matches_padded_selectors_under_root_budget(tmp_path, monkeypatch):
+    monkeypatch.setattr(PACKAGE, "CONFIG_SCRIPT_PATH", str(tmp_path))
+    config = tmp_path / "common" / "limit.csv"
+    config.parent.mkdir()
+    release = tmp_path / "product" / "fft"
+    release.mkdir(parents=True)
+    (release / "large lib").write_bytes(b"x" * 1025)
+    config.write_text(
+        "name,path,a,b,max,chip,product,type\n"
+        "fft,.,,,10,soc,product,release\n"
+        "fft ,large lib,,,1, soc,product , Release \n",
+        encoding="utf-8",
+    )
+    assert PACKAGE.processing_csv_file(str(release), "fft", "soc", "release") == ([".", "large lib"], False)
+
+
+def test_expanded_delete_rows_do_not_own_parent_links(tmp_path):
+    from common.py.pkg_parser import expand_dir
+
+    (tmp_path / "a.so").touch()
+    (tmp_path / "b.so").touch()
+    parent = {"value": "lib", "src_path": "src", "dst_path": "dst", "install_path": "fft",
+              "install_softlink": "latest/lib", "pkg_inner_softlink": "current/lib",
+              "chip": set(), "feature": set()}
+    children, _ = expand_dir(parent, lambda _: str(tmp_path))
+    rows = list(PACKAGE.parse_install_info(children, "del", []))
+    assert len(rows) == 2
+    for row in rows:
+        assert row.softlink == ["NA"]
+        assert row.pkg_inner_softlink == ["NA"]
+    original, = PACKAGE.parse_install_info([parent], "copy", [])
+    assert original.softlink == ["latest/lib"]
+    assert original.pkg_inner_softlink == ["current/lib"]

@@ -242,13 +242,21 @@ class Require(NamedTuple):
     def _to_required_list(cls, versions: List) -> List[str]:
         """转换为版本需求字符串列表。"""
         result = []
+        # A standalone lower bound would bind to the next upper bound in
+        # the installer. Emit only the broadest such alternative, last.
+        lower_only = []
         for version in versions:
+            if isinstance(version, Interval) and version.low and not version.high:
+                lower_only.append(version)
+                continue
             requires = version.to_required_list()
             # An unrestricted alternative already admits every version.
             if not requires and isinstance(version, Interval):
                 return []
             result.extend(requires)
 
+        if lower_only:
+            result.extend(min(lower_only, key=cls._sort_key).to_required_list())
         return result
 
     @classmethod

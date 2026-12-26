@@ -13,6 +13,8 @@
 """filelist相关类。"""
 
 import itertools
+import tempfile
+import shutil
 import os
 from enum import IntEnum
 from collections import Counter
@@ -493,10 +495,14 @@ def generate_filelist(filelist: FileList, filename: str):
     content = '\n'.join(content_list)
     filepath = os.path.join(TOP_DIR, "build", filename)
     try:
-        with open(filepath, 'w', encoding='utf-8') as file:
-            file.write(content)
-            # filelist.csv文件末尾补充一个换行符
-            file.write('\n')
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(filepath)) as staging:
+            candidate = os.path.join(staging, "filelist.csv")
+            with open(candidate, 'w', encoding='utf-8') as file:
+                file.write(content)
+                file.write('\n')
+            if os.path.isfile(filepath):
+                shutil.copymode(filepath, candidate)
+            os.replace(candidate, filepath)
     except OSError as ex:
         raise GenerateFilelistError(filename) from ex
 

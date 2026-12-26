@@ -480,7 +480,8 @@ def processing_csv_file(release_dir, package_name, chip_name, build_type):
 
 
 def is_match_line(package_name, chip_name, product, build_type, data):
-    return package_name == data[0] and chip_name == data[5] and product == data[6] and build_type == data[7].lower()
+    selectors = (data[0].strip(), data[5].strip(), data[6].strip(), data[7].strip().lower())
+    return (package_name, chip_name, product, build_type) == selectors
 
 
 def check_add_dir(package_path, dirs, limit_list, ret=True):

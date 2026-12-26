@@ -134,4 +134,10 @@ assert_status 'required_package_runtime_version="[8.0]"' "8.5.0" "runtime" "FAIL
 assert_status 'required_package_runtime_version="(8.0)"' "8.5.0" "runtime" "FAIL"
 assert_status 'required_package_runtime_version="[8.0,9.0,10.0]"' "8.5.0" "runtime" "FAIL"
 
+assert_status 'required_package_runtime_version=","' "8.5.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version=">=8.0,"' "8.5.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version=",<=9.0"' "8.5.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version=">=8.0, ,<=9.0"' "8.5.0" "runtime" "FAIL"
+assert_status 'required_package_runtime_version=""' "8.5.0" "runtime" "SUCC"
+
 echo "test_check_pkg_ver_deps: PASS"

@@ -140,3 +140,14 @@ def test_xml_dependency_requires_a_single_key(name):
     with pytest.raises(vi.CollectRequiresFailed):
         collect(name)
     assert collect("ge-compiler")[0].to_required_full_str() == 'required_package_ge-compiler_version="9.0"'
+
+
+def test_lower_only_alternative_does_not_bind_to_the_next_interval():
+    def required(*values):
+        items = [vi.ItemElement("runtime", value) for value in values]
+        config = vi.VersionXml("8.0", "8", {"fft": vi.CompatibleElement(items)})
+        return config.collect_requires("fft")[0].to_required_full_str()
+
+    assert required("[8.0,)", "[9.0,10.0)") == 'required_package_runtime_version=">=9.0, <10.0, >=8.0"'
+    assert required("[8.0,)", "(,9.0)") == 'required_package_runtime_version="<9.0, >=8.0"'
+    assert required("[9.0,)", "[8.0,)") == required("[8.0,)")

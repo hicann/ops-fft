@@ -22,6 +22,7 @@ import sys
 from argparse import Namespace
 from functools import partial
 from io import StringIO
+from pathlib import PureWindowsPath
 from itertools import chain
 from operator import attrgetter, itemgetter, methodcaller
 from typing import (
@@ -208,12 +209,12 @@ def parse_package_info(package_info_ele: Optional[ET.Element]) -> Dict:
             'expand_asterisk', 'parallel', 'parallel_limit', 'package_check', 'check_features',
             'use_move', 'gen_version_info'
         )
-        bool_values = ('t', 'true', 'y', 'yes')
+        bool_values = ('t', 'true', 'y', 'yes', '1')
         if ele.tag in bool_attrs:
-            if (ele.text or '').strip().lower() in bool_values:
-                yield ele.tag, True
-            else:
-                yield ele.tag, False
+            value = (ele.text or '').strip().lower()
+            if value not in bool_values and value not in ('', 'f', 'false', 'n', 'no', '0'):
+                raise PackageError(f"Invalid boolean for {ele.tag}: {value!r}")
+            yield ele.tag, value in bool_values
         else:
             yield ele.tag, ele.text
 
@@ -281,6 +282,17 @@ def render_cann_version(a_ver: int,
     return buffer.getvalue()
 
 
+def _release_expression(major: int, minor: int, patch: int) -> str:
+    """Promote the first product if the C expression could overflow signed int."""
+    major_scale, minor_scale, patch_scale = 10000000, 100000, 1000
+    base = major * major_scale + minor * minor_scale + patch * patch_scale
+    if base.bit_length() > 63:
+        raise IllegalVersionDir(f"Cannot encode release in VERSION_NUM: {major}.{minor}.{patch}")
+    suffix = 'LL' if base.bit_length() > 31 else ''
+    return (f'({major} * {major_scale}{suffix}) + ({minor} * {minor_scale})'
+            f' + ({patch} * {patch_scale})')
+
+
 def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
     """
     将语义化版本号转换为可比较的整数表达式，严格遵循SemVer规范
@@ -329,7 +341,7 @@ def render_semver(package_name: str, version: str) -> Iterator[Tuple[str, str]]:
     yield f'{package_name}_PATCH', str(patch)
     # 计算基础版本值（主版本*10^7 + 次版本*10^5 + 修订号*10^3）
     # 预留10^3空间用于预发布版本，确保不同正式版本区间不重叠
-    expr_buffer.write(f'({major} * 10000000) + ({minor} * 100000) + ({patch} * 1000)')
+    expr_buffer.write(_release_expression(major, minor, patch))
 
     # 处理正式版本（无预发布部分）
     if pre_release is None:
@@ -536,6 +548,8 @@ def extract_generate_info_content(generate_info_ele: ET.Element, env_dict: EnvDi
     """提取生成信息内容。"""
     file_content = {}
     for sub_item in generate_info_ele:
+        if len(sub_item):
+            raise PackageError(f"Expected text only in generate_info field {sub_item.tag}")
         value = replace_env(env_dict, sub_item.text)
         if sub_item.tag in file_content and file_content[sub_item.tag] != value:
             raise PackageError(f"Conflicting generate_info values for {sub_item.tag}")
@@ -787,9 +801,6 @@ def expand_dir(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], st
             # 如果是指向目录的软连接，则按照文件处理，无需在安装时创建目录，只需要卸载时删除就行
             if os.path.islink(dirname) and not need_dereference(file_info):
                 copy_file_info = create_file_info(dirname, dst_target, file_info, name, target_name)
-                # 被展开的子文件不需要设置softlink
-                copy_file_info['install_softlink'] = 'NA'
-                copy_file_info['pkg_inner_softlink'] = 'NA'
                 file_info_list.append(copy_file_info)
                 dirs_to_remove.append(name)
                 continue
@@ -824,6 +835,9 @@ def create_file_info(dirname, dst_target, file_info, name, target_name):
     relative_dir_name = os.path.split(relative_filename)[0]
     copy_file_info = file_info.copy()
     copy_file_info['value'] = name
+    # Only the parent copy owns these links, never individual deletion rows.
+    copy_file_info['install_softlink'] = 'NA'
+    copy_file_info['pkg_inner_softlink'] = 'NA'
     copy_file_info['src_path'] = os.path.join(
         file_info['src_path'], file_info['value'], relative_dir_name
     )
@@ -834,6 +848,13 @@ def create_file_info(dirname, dst_target, file_info, name, target_name):
         file_info.get('install_path', ''), target_name, relative_dir_name
     )
     return copy_file_info
+
+
+def _expand_inner_link(template: str, filename: str) -> str:
+    """Keep each matched filename within a single link entry."""
+    if '$(FILE)' in template and ';' in filename:
+        raise PackageError(f"Invalid filename in inner link: {filename!r}")
+    return template.replace('$(FILE)', filename)
 
 
 def expand_file_info_asterisk(parsed_result: FileInfoParsedResult,
@@ -858,9 +879,7 @@ def expand_file_info_asterisk(parsed_result: FileInfoParsedResult,
             if 'pkg_inner_softlink' in new_file_info:
                 # pkg_inner_softlink中的特殊变量$(FILE)替换为展开后的文件名
                 pkg_inner_softlink = new_file_info['pkg_inner_softlink']
-                new_file_info['pkg_inner_softlink'] = pkg_inner_softlink.replace(
-                    '$(FILE)', os.path.basename(dst_target)
-                )
+                new_file_info['pkg_inner_softlink'] = _expand_inner_link(pkg_inner_softlink, value)
             yield parsed_result._replace(file_info=new_file_info)
     else:
         yield parsed_result
@@ -1158,6 +1177,18 @@ def read_version_info(delivery_dir: str, package_attr: PackageAttr) -> Tuple[str
     return version, version_dir
 
 
+def _resolve_version_dir(version_dir, args):
+    if args.disable_multi_version:
+        version_dir = None
+    elif getattr(args, 'version_dir', None):
+        version_dir = args.version_dir
+    # PureWindowsPath recognizes both slash styles as well as drive and UNC roots.
+    version_path = PureWindowsPath(version_dir or '')
+    if version_path.anchor or '..' in version_path.parts:
+        raise IllegalVersionDir(f"Invalid relative version directory: {version_dir}")
+    return version_dir
+
+
 def parse_xml_config(filepath: str,
                      delivery_dir: str,
                      parse_option: ParseOption,
@@ -1187,10 +1218,7 @@ def parse_xml_config(filepath: str,
     except VersionFormatNotMatch:
         CommLog.cilog_error("The version.info format is illegal in %s! Expected \"version=<value>\".", filepath)
         sys.exit(FAIL)
-    if args.disable_multi_version:
-        version_dir = None
-    elif getattr(args, 'version_dir', None):
-        version_dir = args.version_dir
+    version_dir = _resolve_version_dir(version_dir, args)
     timestamp = get_timestamp(args)
     try:
         env_dict = parse_env_dict(

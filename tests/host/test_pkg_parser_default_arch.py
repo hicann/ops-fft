@@ -321,3 +321,57 @@ def test_install_script_requires_a_file_name(tmp_path):
         with pytest.raises(PKG_PARSER.InstallScriptFormatError):
             PKG_PARSER.read_version_info(str(tmp_path), PKG_PARSER.parse_package_info(node))
     assert PKG_PARSER.read_version_info(str(tmp_path), {"install_script": "script/install.sh"}) == ("9.0.0", "cann")
+
+
+def test_install_version_directory_stays_relative(tmp_path):
+    import pytest
+
+    cfg = _make_config(tmp_path, "x86_64")
+    xml = cfg.read_text(encoding="utf-8").replace("$(TARGET_ENV)", "$(VERSION_DIR)")
+    cfg.write_text(xml, encoding="utf-8")
+    opts = PKG_PARSER.ParseOption(os_arch="", pkg_version="", build_type="", package_check=False)
+    for override in ("../other", "/opt/sdk", "sdk/../../other", r"..\other", r"C:\sdk"):
+        args = PKG_PARSER.Namespace(disable_multi_version=False, version_dir=override)
+        with pytest.raises(PKG_PARSER.IllegalVersionDir, match="Invalid relative version directory"):
+            PKG_PARSER.parse_xml_config(str(cfg), str(tmp_path), opts, args)
+
+
+def test_wildcard_filename_cannot_split_inner_link(tmp_path):
+    import pytest
+
+    (tmp_path / "lib;extra.so").touch()
+    env = PKG_PARSER.ParseEnv({}, None, str(tmp_path), str(tmp_path))
+    data = {"value": "*.so", "dst_path": "", "pkg_inner_softlink": "lib/$(FILE)"}
+    info = PKG_PARSER.FileInfoParsedResult(data, [], [], [])
+    with pytest.raises(PKG_PARSER.PackageError, match="lib;extra.so"):
+        list(PKG_PARSER.expand_file_info_asterisk(info, env))
+    data["pkg_inner_softlink"] = "lib/a;lib/b"
+    result = list(PKG_PARSER.expand_file_info_asterisk(info, env))
+    assert result[0].file_info["pkg_inner_softlink"] == "lib/a;lib/b"
+
+
+def test_invalid_boolean_cannot_disable_package_checks():
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    for field in ("package_check", "check_features", "parallel_limit"):
+        node = ET.fromstring(f"<package_info><{field}>treu</{field}></package_info>")
+        with pytest.raises(PKG_PARSER.PackageError, match=field):
+            PKG_PARSER.parse_package_info(node)
+        for value, expected in ((" TRUE ", True), ("no", False), ("1", True), ("0", False), (None, False)):
+            node[0].text = value
+            assert PKG_PARSER.parse_package_info(node)[field] is expected
+
+
+def test_generated_fields_do_not_silently_truncate_nested_text():
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    node = ET.fromstring("<generate_info><arch>arm<variant>v8</variant>64</arch></generate_info>")
+    with pytest.raises(PKG_PARSER.PackageError, match="arch"):
+        PKG_PARSER.extract_generate_info_content(node, {})
+    node = ET.fromstring("<generate_info><arch>$(ARCH)</arch></generate_info>")
+    result = PKG_PARSER.extract_generate_info_content(node, {"ARCH": "aarch64"})
+    assert result["content"]["arch"] == "aarch64"
