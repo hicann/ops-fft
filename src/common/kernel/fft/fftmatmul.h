@@ -64,6 +64,11 @@ __aicore__ __inline__ __attribute__((overloadable, always_inline)) void fft_matm
     int64_t ldc, int32_t tile_M0, int32_t tile_N0, int32_t tile_K0, int32_t step_index, int32_t step_len,
     int64_t per_N0 = 0, bool seq357 = false)
 {
+    // 非法入参守卫（issue #1135）：batch_size/M/N/K 非正值与 tile 负值直接返回，
+    // 与 fft_matmul_split_k_kernel 的入参正向性守卫对齐，防止除零与非法地址计算
+    if (batch_size <= 0 || M <= 0 || N <= 0 || K <= 0 || tile_M0 < 0 || tile_N0 < 0 || tile_K0 < 0) {
+        return;
+    }
     // 除0整改
     if (tile_M0 == 0) {
         tile_M0 = 1;
