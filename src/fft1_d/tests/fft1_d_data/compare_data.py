@@ -37,7 +37,7 @@ configs = {
     "fft_b_n4096": {"atol": 1e-2, "rtol": 1e-3},
     "fft_b_n8192": {"atol": 1e-2, "rtol": 1e-3},  # issue #714 tier-T {2,64,64} specialization
     "fft_b_n16384": {"atol": 1e-2, "rtol": 1e-3},
-    "mix_fwd_n6": {"atol": 1e-2, "rtol": 1e-3},
+    "mix_fwd_n6": {"atol": 1e-2, "rtol": 1e-3, "expected_count": 12},
     "mix_fwd_n105": {"atol": 1e-2, "rtol": 1e-3},
     "mix_fwd_n210": {"atol": 1e-2, "rtol": 1e-3},
     "mix_bwd_n15": {"atol": 1e-2, "rtol": 1e-3},

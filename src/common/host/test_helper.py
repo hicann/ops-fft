@@ -82,50 +82,57 @@ def comparison_details(output_np, golden_np, atol, rtol):
     return passed, detail
 
 
-def compare_one(curr_dir, name, atol, rtol, detail_only=False):
+def _log_compare_failure(name, detail, detail_only):
+    logger.info(detail if detail_only else f"[FAIL] {name}: {detail}")
+
+
+def _load_comparison_pair(curr_dir, name, detail_only):
     golden_file = os.path.join(curr_dir, f"{name}_golden.bin")
     output_file = os.path.join(curr_dir, f"{name}_output.bin")
     if not os.path.exists(golden_file):
-        # golden 缺失按失败计（issue #212）：原先批量模式按 SKIP 且返回 True，
-        # gen_data.py 从未成功产出数据时所有用例走此分支，批量比对可零校验
-        # 报告全部通过；detail_only（单用例显式指定）分支已有独立 FAIL 语义
         if not detail_only:
-            logger.info(
-                f"[FAIL] {name}: golden file not found (data generation failed?)"
-            )
-        return False
+            logger.info(f"[FAIL] {name}: golden file not found (data generation failed?)")
+        return None
     if not os.path.exists(output_file):
-        # detail_only 分支同样要给出诊断：compare_main 单例路径只对 golden 缺失
-        # 预检打日志，output 缺失若在此静默，调用方将以零输出退出 1，无从定位
-        if detail_only:
-            logger.info(f"{name}: output file not found")
-        else:
-            logger.info(f"[FAIL] {name}: output file not found")
-        return False
+        _log_compare_failure(name, f"{name}: output file not found", detail_only)
+        return None
     try:
         if os.path.samefile(golden_file, output_file):
             raise ValueError(f"{name}: golden and output refer to the same file")
-        golden_np = read_comparison_file(golden_file)
-        output_np = read_comparison_file(output_file)
+        return read_comparison_file(golden_file), read_comparison_file(output_file)
     except (ValueError, OSError) as error:
-        if detail_only:
-            logger.info(str(error))
-        else:
-            logger.info(f"[FAIL] {name}: {error}")
-        return False
-    if len(golden_np) != len(output_np):
+        _log_compare_failure(name, str(error), detail_only)
+        return None
+
+
+def _size_matches(name, golden_np, output_np, expected_count, detail_only):
+    if expected_count is not None and (
+        len(golden_np) != expected_count or len(output_np) != expected_count
+    ):
+        detail = (
+            f"size mismatch (expected={expected_count}, golden={len(golden_np)}, "
+            f"output={len(output_np)})"
+        )
+    elif len(golden_np) != len(output_np):
         detail = f"size mismatch (golden={len(golden_np)}, output={len(output_np)})"
-        if detail_only:
-            logger.info(detail)
-        else:
-            logger.info(f"[FAIL] {name}: {detail}")
+    else:
+        return True
+    _log_compare_failure(name, detail, detail_only)
+    return False
+
+
+def compare_one(curr_dir, name, atol, rtol, detail_only=False, expected_count=None):
+    pair = _load_comparison_pair(curr_dir, name, detail_only)
+    if pair is None:
+        return False
+    golden_np, output_np = pair
+    if not _size_matches(name, golden_np, output_np, expected_count, detail_only):
         return False
     passed, detail = comparison_details(output_np, golden_np, atol, rtol)
     if detail_only:
         logger.info(detail)
     else:
-        tag = "[PASS]" if passed else "[FAIL]"
-        logger.info(f"{tag} {name}: {detail}")
+        logger.info(f"{'[PASS]' if passed else '[FAIL]'} {name}: {detail}")
     return passed
 
 
@@ -191,6 +198,57 @@ def valid_case_name(name):
     return True
 
 
+def _config_tolerances(args, cfg):
+    atol = args.atol if args.atol is not None else cfg["atol"]
+    rtol = args.rtol if args.rtol is not None else cfg["rtol"]
+    return atol, rtol
+
+
+def _compare_configured_case(curr_dir, name, atol, rtol, detail_only=False, expected_count=None):
+    options = {}
+    if detail_only:
+        options["detail_only"] = True
+    if expected_count is not None:
+        options["expected_count"] = expected_count
+    return compare_one(curr_dir, name, atol, rtol, **options)
+
+
+def _compare_selected_case(curr_dir, args, configs):
+    cfg = configs.get(args.case)
+    if cfg is None:
+        logger.info(f"Unknown case: {args.case}")
+        return 1
+    golden_file = os.path.join(curr_dir, f"{args.case}_golden.bin")
+    if not os.path.isfile(golden_file):
+        logger.info(f"[FAIL] {args.case}: explicitly selected golden file not found")
+        return 1
+    atol, rtol = _config_tolerances(args, cfg)
+    ok = _compare_configured_case(
+        curr_dir, args.case, atol, rtol, detail_only=True, expected_count=cfg.get("expected_count")
+    )
+    cleanup_case(curr_dir, args.case)
+    return 0 if ok else 1
+
+
+def _compare_case_batch(curr_dir, args, configs):
+    case_filter = parse_case_filter(args.cases)
+    missing = [] if case_filter is None else [name for name in case_filter if name not in configs]
+    for name in missing:
+        logger.info(f"[FAIL] {name}: no config in compare_data.py")
+    names = list(configs) if case_filter is None else [name for name in case_filter if name in configs]
+    passed = 0
+    for name in names:
+        cfg = configs[name]
+        atol, rtol = _config_tolerances(args, cfg)
+        passed += _compare_configured_case(
+            curr_dir, name, atol, rtol, expected_count=cfg.get("expected_count")
+        )
+    total = len(names) + len(missing)
+    failed = total - passed
+    logger.info(f"\n总测试数={total}, 通过={passed}, 失败={failed}")
+    return 0 if failed == 0 else 1
+
+
 def compare_main(curr_dir, configs):
     parser = argparse.ArgumentParser()
     parser.add_argument("--atol", type=ordered_tolerance, default=None)
@@ -205,46 +263,8 @@ def compare_main(curr_dir, configs):
     if not all(valid_case_name(name) for name in configs):
         return 1
     if args.case is not None:
-        cfg = configs.get(args.case)
-        if cfg is None:
-            logger.info(f"Unknown case: {args.case}")
-            return 1
-        atol = args.atol if args.atol is not None else cfg["atol"]
-        rtol = args.rtol if args.rtol is not None else cfg["rtol"]
-        if not os.path.isfile(os.path.join(curr_dir, f"{args.case}_golden.bin")):
-            logger.info(
-                f"[FAIL] {args.case}: explicitly selected golden file not found"
-            )
-            return 1
-        ok = compare_one(curr_dir, args.case, atol, rtol, detail_only=True)
-        cleanup_case(curr_dir, args.case)
-        return 0 if ok else 1
-    case_filter = parse_case_filter(args.cases)
-    missing = []
-    if case_filter is not None:
-        missing = [name for name in case_filter if name not in configs]
-        for name in missing:
-            # C++ 用例集与 compare_data.py 配置不同步属注册缺陷，必须保持失败信号
-            logger.info(f"[FAIL] {name}: no config in compare_data.py")
-        names = [name for name in case_filter if name in configs]
-    else:
-        names = list(configs.keys())
-    total = passed = failed = 0
-    # 缺名用例同时计入总数与失败，保证 恒有 通过+失败=总测试数（issue #369），
-    # 避免 通过23/失败2 之类大于总数的失败计数出现在汇总行
-    total += len(missing)
-    failed += len(missing)
-    for name in names:
-        cfg = configs[name]
-        atol = args.atol if args.atol is not None else cfg["atol"]
-        rtol = args.rtol if args.rtol is not None else cfg["rtol"]
-        if compare_one(curr_dir, name, atol, rtol):
-            passed += 1
-        else:
-            failed += 1
-        total += 1
-    logger.info(f"\n总测试数={total}, 通过={passed}, 失败={failed}")
-    return 0 if failed == 0 else 1
+        return _compare_selected_case(curr_dir, args, configs)
+    return _compare_case_batch(curr_dir, args, configs)
 
 
 def parse_seed(value):
