@@ -22,7 +22,7 @@ EOF
     fi
 
     read -r "$_outvar" <<EOF
-$(grep "^Version=" "$_version_info_path" | cut -d= -f2- | cut -d- -f1 | cut -d. -f-3)
+$(grep "^Version=" "$_version_info_path" | cut -d= -f2- | cut -d- -f1 | cut -d. -f-3 | sed "s/$(printf '\r')$//")
 EOF
 }
 
@@ -98,6 +98,7 @@ _get_required_package_info() {
     # _required_value 为 version.info 文件派生值，含 shell 元字符时构成命令注入面
     # （同 #427/#430 eval 文件派生值模式）。改用去除外侧双引号后 read -r 赋值，
     # 与本文件 :19/:24/:33/:43 既有 read -r 口径一致，移除 eval。
+    _required_value="${_required_value%$(printf '\r')}"
     _required_value="${_required_value%\"}"
     _required_value="${_required_value#\"}"
     read -r "$_outvar" <<EOF

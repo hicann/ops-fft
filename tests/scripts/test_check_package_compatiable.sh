@@ -99,4 +99,19 @@ if [ -n "$warnings" ]; then
     exit 1
 fi
 
+printf 'Version=1.0.0\r\nrequired_package_right_pkg_version="<=1.0.0"\r\n' > "${tmp_dir}/left_pkg/version.info"
+assert_compat_rc 0 ""
+_get_required_package_info required "${tmp_dir}/left_pkg/version.info" right_pkg
+if [[ "$required" != "<=1.0.0" ]]; then
+    printf 'unexpected constraint: %q\n' "$required" >&2
+    exit 1
+fi
+get_package_compat_version version "${tmp_dir}/left_pkg/version.info"
+if [[ "$version" != "1.0.0" ]]; then
+    printf 'unexpected version: %q\n' "$version" >&2
+    exit 1
+fi
+printf 'required_package_right_pkg_version=">=2.0.0"\r\n' > "${tmp_dir}/left_pkg/version.info"
+assert_compat_rc 1 "left_pkg required right_pkg version >=2.0.0, but right_pkg version is 1.0.0!"
+
 echo "test_check_package_compatiable: PASS"
