@@ -308,7 +308,8 @@ static aclError RunRfft1DFftDevice(
         (__gm__ float *)dev_output, (__gm__ float *)dev_workspace, (__gm__ uint8_t *)dev_tiling);
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev_output, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_output, outputSize, d_input_guard, d_output_guard, d_dft_guard, d_tw_guard,
+                             d_tw_post_guard, d_ws_guard, d_tiling_guard);
 }
 
 static aclError AclfftRfft1DFftInner(

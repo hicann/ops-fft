@@ -237,7 +237,7 @@ static aclError RunRfft1DFastDftDevice(
         tilingData);
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev_y, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_y, outputSize, d_x_guard, d_dft_guard, d_y_guard, workspace_ptr_guard);
 }
 
 static aclError AclfftRfft1DInner(float* x, float* y, uint32_t n, int32_t norm, uint32_t batches, void* stream)

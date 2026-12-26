@@ -353,7 +353,8 @@ static aclError RunFft1DNDevice(
         (__gm__ int32_t*)dev_index, (__gm__ float*)dev_output, (__gm__ float*)dev_workspace,
         (__gm__ uint8_t*)dev_tiling);
     CHECK_ACL(FftReadLaunchStatus());
-    return FftSyncCopyOutput(stream, y, dev_output, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_output, outputSize, d_input_guard, d_output_guard, d_wMatrix_guard,
+                             d_tMatrix_guard, d_index_guard, d_workspace_guard, d_tiling_guard);
 }
 
 static aclError AclfftFft1DNInner(

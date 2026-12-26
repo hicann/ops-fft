@@ -47,15 +47,6 @@ inline aclError FftReadLaunchStatus()
     return status;
 }
 
-// 设备侧收尾公共助手（issue #715 配套收敛）：同步流 + D2H 回拷输出，供直调发射点
-// 所在设备阶段函数以单行调用替代尾部 sync/copy 二段式，收敛触碰函数规模
-inline aclError FftSyncCopyOutput(void* stream, void* y, const void* devOutput, size_t outputSize)
-{
-    CHECK_ACL(aclrtSynchronizeStream(stream));
-    CHECK_ACL(aclrtMemcpy(y, outputSize, devOutput, outputSize, ACL_MEMCPY_DEVICE_TO_HOST));
-    return ACL_SUCCESS;
-}
-
 // 自定义删除器，安全处理空指针
 struct AclrtFreeDeleter {
     void operator()(void* ptr) const
@@ -75,6 +66,40 @@ struct AclrtFreeHostDeleter {
         }
     }
 };
+
+// 同步失败滞留（issue #811）：同步失败时在途内核可能仍读写设备缓冲，随 return
+// 展开的 RAII 守卫会立即 aclrtFree 回收在途缓冲构成 Use-After-Free。按"有界泄漏
+// 优于 UAF"口径（对齐 ops-solver #325/#350 系列结论），失败路径先解除守卫所有权
+// （故意滞留），成功路径维持既有 RAII 释放语义。pinned host 缓冲仅经发射前的
+// 同步 H2D 拷贝访问、内核不读取，不存在在途访问，无需滞留
+inline void FftRetainGuard(std::unique_ptr<void, AclrtFreeDeleter>& guard)
+{
+    guard.release();
+}
+
+template <typename Holder>
+inline auto FftRetainGuard(Holder& holder) -> decltype(holder.Retain(), void())
+{
+    holder.Retain();
+}
+
+// 设备侧收尾公共助手（issue #715 配套收敛）：同步流 + D2H 回拷输出，供直调发射点
+// 所在设备阶段函数以单行调用替代尾部 sync/copy 二段式，收敛触碰函数规模。
+// guards 传入当前栈上仍守卫着本次发射内核可读写缓冲的守卫/聚合对象（issue #811）：
+// 同步失败时逐个滞留后返回错误码；回拷失败时同步已成功、内核已落定，守卫随栈
+// 展开释放安全。不传 guards 时退化为原同步回拷语义
+template <typename... Guards>
+inline aclError FftSyncCopyOutput(void* stream, void* y, const void* devOutput, size_t outputSize, Guards&... guards)
+{
+    aclError err = aclrtSynchronizeStream(stream);
+    if (err != ACL_SUCCESS) {
+        (FftRetainGuard(guards), ...);
+        std::cerr << "[ops-fft] stream sync failed: " << err << ", in-flight device buffers retained" << std::endl;
+        return err;
+    }
+    CHECK_ACL(aclrtMemcpy(y, outputSize, devOutput, outputSize, ACL_MEMCPY_DEVICE_TO_HOST));
+    return ACL_SUCCESS;
+}
 
 /* ======================== 宿主矩阵缓存（issue #701，模式照抄 fft1_d_dft.cpp #616 实现） ======================== */
 

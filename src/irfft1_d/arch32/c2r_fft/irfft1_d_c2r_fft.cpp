@@ -311,9 +311,7 @@ static aclError AclfftIrfft1DC2RFftInner(float* x, float* y, uint32_t n, int32_t
 
     CHECK_ACL(LaunchC2RFftKernel(fftN, radixVec, parity, needCoreNum, stream, dev));
 
-    CHECK_ACL(aclrtSynchronizeStream(stream));
-    CHECK_ACL(aclrtMemcpy(y, outputSize, dev.out.get(), outputSize, ACL_MEMCPY_DEVICE_TO_HOST));
-    return ACL_SUCCESS;
+    return FftSyncCopyOutput(stream, y, dev.out.get(), outputSize, dev);
 }
 
 extern "C" aclError aclfftIrfft1DC2RFft(float* x, float* y, uint32_t n, int32_t norm, uint32_t batches, int isForward,

@@ -250,7 +250,7 @@ static aclError RunFft1DDftDevice(float* x, float* y, void* stream, uint32_t cor
         (__gm__ float*)dev_a, (__gm__ float*)dev_b, (__gm__ float*)dev_c, (__gm__ uint8_t*)workspace_ptr, tilingData);
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev_c, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_c, outputSize, d_a_guard, d_b_guard, d_c_guard, d_workspace_guard);
 }
 
 extern "C" aclError aclfftFft1DDft(float* x, float* y, uint32_t n, int32_t norm, uint32_t batches, int isForward,

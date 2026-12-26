@@ -209,7 +209,8 @@ static aclError RunFft1DC2CMixDevice(
         (__gm__ uint8_t*)dev_tiling);
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev_output, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_output, outputSize, d_input_guard, d_output_guard, d_dft_guard, d_tw_guard,
+                             d_radix_guard, d_ws_guard, d_tiling_guard);
 }
 
 static aclError AclfftFft1DC2CMixInner(

@@ -45,6 +45,22 @@ inline uint32_t ResolveMixCoreNum(uint32_t coreNum, uint32_t batches)
 // 设备缓冲集合：成员 unique_ptr 析构即释放
 struct MixFftDevBuffers {
     std::unique_ptr<void, AclrtFreeDeleter> in, out, dft, tw, radix, ws, til, inIdx, a, b, outIdx;
+
+    // 同步失败滞留（issue #811）：解除全部成员所有权，交给 FftRetainGuard 统一处置
+    void Retain()
+    {
+        in.release();
+        out.release();
+        dft.release();
+        tw.release();
+        radix.release();
+        ws.release();
+        til.release();
+        inIdx.release();
+        a.release();
+        b.release();
+        outIdx.release();
+    }
 };
 
 // 宿主侧分解/矩阵/索引表/工作区参数构建（1/2/3/4/6 步）；第 5 步 input/output index

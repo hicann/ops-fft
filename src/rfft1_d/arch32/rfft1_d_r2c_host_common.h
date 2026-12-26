@@ -204,10 +204,31 @@ struct DeviceBuffers {
         return Copy(tiling, sizes.tiling, tilingHost);
     }
 
+    // 同步失败滞留（issue #811）：同步失败时在途内核可能仍读写本对象设备缓冲，
+    // 随 return 展开调用方栈上的 *this 析构会立即回收构成 UAF，先解除所有权滞留
+    // （有界泄漏优于 UAF）；pinned host 缓冲仅经发射前同步 H2D 拷贝访问、内核不
+    // 读取，不存在在途访问，无需滞留
     aclError CopyOutput(void *y, size_t size, void *stream)
     {
-        CHECK_ACL(aclrtSynchronizeStream(stream));
+        aclError err = aclrtSynchronizeStream(stream);
+        if (err != ACL_SUCCESS) {
+            Retain();
+            std::cerr << "[ops-fft] stream sync failed: " << err << ", in-flight device buffers retained" << std::endl;
+            return err;
+        }
         return aclrtMemcpy(y, size, output.get(), size, ACL_MEMCPY_DEVICE_TO_HOST);
+    }
+
+    // 同步失败滞留（issue #811）：解除全部成员所有权，交给 FftRetainGuard 统一处置
+    void Retain()
+    {
+        input.release();
+        output.release();
+        workspace.release();
+        twiddle.release();
+        gather.release();
+        eye.release();
+        tiling.release();
     }
 
 private:

@@ -236,7 +236,8 @@ static aclError RunFft1DStrideDevice(
         (__gm__ float*)dev_workspace, (__gm__ uint8_t*)dev_tiling);
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev_output, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_output, outputSize, d_input_guard, d_s_matrix_guard, d_output_guard,
+                             d_workspace_guard, d_tiling_guard);
 }
 
 static aclError AclfftFft1DStrideInner(

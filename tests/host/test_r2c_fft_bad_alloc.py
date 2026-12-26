@@ -66,6 +66,15 @@ constexpr int64_t BIAS_SIZE = 1024;
 constexpr int64_t BIASC_SIZE = 2048;
 #define CHECK_ACL(call) do { aclError e = (call); if (e) return e; } while (0)
 struct AclrtFreeDeleter { void operator()(void*) const {} };
+// FftSyncCopyOutput 最小镜像（issue #811）：桩环境下同步恒成功，仅保留成功路径契约
+template <typename... Guards>
+inline aclError FftSyncCopyOutput(void* stream, void* y, const void* devOutput, size_t outputSize, Guards&...) {
+    aclError err = aclrtSynchronizeStream(stream);
+    if (err) {
+        return err;
+    }
+    return aclrtMemcpy(y, outputSize, devOutput, outputSize, ACL_MEMCPY_DEVICE_TO_HOST);
+}
 """
 
 TILING_STUB = r"""#pragma once
@@ -82,7 +91,11 @@ MIX_COMMON_STUB = r"""#pragma once
 inline int g_throw_mode = 0;
 namespace FftMixHostCommon {
 struct DevPtr { void* get() const { return nullptr; } };
-struct MixFftDevBuffers { DevPtr in, inIdx, a, b, outIdx, dft, tw, radix, out, ws, til; };
+struct MixFftDevBuffers { DevPtr in, inIdx, a, b, outIdx, dft, tw, radix, out, ws, til;
+    // issue #811: mirror the real struct interface so the sync-failure retain
+    // helper accepts this aggregate when the entry TU is compiled with stubs
+    void Retain() {}
+};
 inline uint32_t ResolveMixCoreNum(unsigned c, uint32_t) { return c ? c : 1; }
 inline aclError BuildMixFftHostData(
     int64_t, int64_t, int64_t, bool, const char*,

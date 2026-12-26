@@ -256,9 +256,7 @@ static aclError AclfftRfft1DR2CFftInner(
 
     CHECK_ACL(LaunchR2CFftKernel(fftN, radixVec, parity, needCoreNum, stream, dev));
 
-    CHECK_ACL(aclrtSynchronizeStream(stream));
-    CHECK_ACL(aclrtMemcpy(y, outputSize, dev.out.get(), outputSize, ACL_MEMCPY_DEVICE_TO_HOST));
-    return ACL_SUCCESS;
+    return FftSyncCopyOutput(stream, y, dev.out.get(), outputSize, dev);
 }
 
 extern "C" aclError aclfftRfft1DR2CFft(

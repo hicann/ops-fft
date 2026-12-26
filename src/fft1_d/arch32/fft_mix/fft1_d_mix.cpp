@@ -125,6 +125,18 @@ static aclError BuildFft1DMixHostData(int64_t fftN, int64_t batchSize, bool forw
 // 设备缓冲集合（!102 codecheck 拆分）：成员 unique_ptr 析构即释放
 struct Fft1DMixDevBuffers {
     std::unique_ptr<void, AclrtFreeDeleter> in, out, dft, tw, radix, ws, til;
+
+    // 同步失败滞留（issue #811）：解除全部成员所有权，交给 FftRetainGuard 统一处置
+    void Retain()
+    {
+        in.release();
+        out.release();
+        dft.release();
+        tw.release();
+        radix.release();
+        ws.release();
+        til.release();
+    }
 };
 
 // 设备缓冲分配与 H2D 上行（!102 codecheck 拆分）：守卫与 malloc 交错（issue #120）的
@@ -256,9 +268,7 @@ static aclError AclfftFft1DMixInner(float *x, float *y, uint32_t n, int32_t norm
 
     CHECK_ACL(LaunchFft1DMixKernel(fftN, radixVec, needCoreNum, stream, dev));
 
-    CHECK_ACL(aclrtSynchronizeStream(stream));
-    CHECK_ACL(aclrtMemcpy(y, inputSize, dev.out.get(), inputSize, ACL_MEMCPY_DEVICE_TO_HOST));
-    return ACL_SUCCESS;
+    return FftSyncCopyOutput(stream, y, dev.out.get(), inputSize, dev);
 }
 
 extern "C" aclError aclfftFft1DMix(float *x, float *y, uint32_t n, int32_t norm,

@@ -169,6 +169,18 @@ static void BuildFft1BHostTables(uint32_t n, const std::vector<uint32_t> &radixV
 // 设备缓冲集合（!102 codecheck 拆分）：成员 unique_ptr 析构即释放
 struct Fft1BDevBuffers {
     std::unique_ptr<void, AclrtFreeDeleter> input, output, wMatrix, tMatrix, index, workspace, tiling;
+
+    // 同步失败滞留（issue #811）：解除全部成员所有权，交给 FftRetainGuard 统一处置
+    void Retain()
+    {
+        input.release();
+        output.release();
+        wMatrix.release();
+        tMatrix.release();
+        index.release();
+        workspace.release();
+        tiling.release();
+    }
 };
 
 // 设备缓冲分配与 H2D 上行（!102 codecheck 拆分）：守卫与 malloc 交错（issue #120）的
@@ -274,7 +286,7 @@ static aclError AclfftFft1DBInner(float *x, float *y, uint32_t n, int32_t norm,
         (__gm__ float *)dev.workspace.get(), (__gm__ uint8_t *)dev.tiling.get());
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev.output.get(), outputSize);
+    return FftSyncCopyOutput(stream, y, dev.output.get(), outputSize, dev);
 }
 
 extern "C" aclError aclfftFft1DB(float *x, float *y, uint32_t n, int32_t norm,

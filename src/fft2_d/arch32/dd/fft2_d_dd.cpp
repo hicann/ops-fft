@@ -205,7 +205,8 @@ static aclError RunFft2DDdDevice(float *x, float *y, void *stream, uint32_t core
         (__gm__ uint8_t *)dev_tiling);
     CHECK_ACL(FftReadLaunchStatus());
 
-    return FftSyncCopyOutput(stream, y, dev_output, outputSize);
+    return FftSyncCopyOutput(stream, y, dev_output, outputSize, d_input_guard, d_output_guard, d_pMatrix_guard,
+                             d_qMatrix_guard, d_workspace_guard, d_tiling_guard);
 }
 
 extern "C" aclError aclfftFft2DDd(float* x, float* y, uint32_t fftX, uint32_t fftY,
