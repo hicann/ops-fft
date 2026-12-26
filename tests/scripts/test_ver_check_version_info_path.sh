@@ -69,4 +69,23 @@ for whitespace_arg in "--checkpath= " "--checkpath=   " $'--checkpath=	'; do
     }
 done
 
+# 混入非目标组件目录时应忽略无效项，避免落入 "atc or fwkacllib or compiler" 伪路径；
+# 若 checkpath 中完全不含可识别组件目录，则应显式报警告并非零失败而非静默 exit 0。
+unrelated_dir="${tmpdir}/target/unrelated_pkg"
+mkdir -p "${unrelated_dir}"
+mixed_output=$(bash "${pkg_script_dir}/ver_check.sh" "--checkpath=${unrelated_dir} ${atc_dir}" < /dev/null 2>&1)
+echo "${mixed_output}" | grep -q "check successfully"
+
+rc=0
+bash "${pkg_script_dir}/ver_check.sh" "--checkpath=${unrelated_dir}" < /dev/null > "${tmpdir}/unrelated.log" 2>&1 || rc=$?
+[ "${rc}" != "0" ] || { echo "FAIL: unrecognized checkpath unexpectedly succeeded"; exit 1; }
+if grep -q "atc or fwkacllib or compiler" "${tmpdir}/unrelated.log"; then
+    echo "FAIL: unrecognized checkpath leaked fallback placeholder string"
+    exit 1
+fi
+grep -q "please input correct path" "${tmpdir}/unrelated.log" || {
+    echo "FAIL: unrecognized checkpath missing warning message"
+    exit 1
+}
+
 echo "test_ver_check_version_info_path: PASS"

@@ -45,6 +45,10 @@ check_path_pre() {
       checked_items+=("${item}")
     fi
   done
+  if [ "${#checked_items[@]}" -eq 0 ]; then
+    logandprint "[WARNING]: please input correct path"
+    exit 1
+  fi
   local check_all_path=""
   for item in "${checked_items[@]}"; do
     check_all_path="${item} ${check_all_path}"
@@ -69,7 +73,8 @@ select_last_dir_component() {
     last_component="fwkplugin"
     return
   else
-    last_component="atc or fwkacllib or compiler"
+    # 未识别目录名返回空串，供 check_path_pre 过滤无效项而非拼接伪组件路径
+    last_component=""
     return
   fi
 }
